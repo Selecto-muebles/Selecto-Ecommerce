@@ -28,7 +28,7 @@ var requiredCommerceColumns = map[string][]string{
 	"product_families":              {"id", "name", "axes", "created_at"},
 	"product_reviews":               {"id", "product_id", "user_id", "order_id", "rating", "title", "comment", "status", "pinned", "moderated_by", "moderated_at", "created_at", "updated_at"},
 	"users":                         {"id", "email", "password", "role", "first_name", "last_name", "dni", "street_address", "street_number", "postal_code", "province", "locality", "phone_number", "email_verified_at", "session_version"},
-	"orders":                        {"id", "user_id", "status", "total", "created_at", "expires_at", "paid_at", "cancelled_at", "payment_status", "payment_id", "active_payment_preference_id", "active_checkout_url", "active_payment_environment", "active_payment_marketplace", "idempotency_key", "request_hash", "payment_provider", "provider_payment_id"},
+	"orders":                        {"id", "user_id", "status", "total", "created_at", "expires_at", "paid_at", "cancelled_at", "payment_status", "payment_id", "active_payment_preference_id", "active_checkout_url", "active_payment_environment", "active_payment_marketplace", "idempotency_key", "request_hash", "payment_provider", "provider_payment_id", "shipping_fee"},
 	"order_items":                   {"id", "order_id", "product_id", "product_name_snapshot", "sku_snapshot", "quantity", "price", "original_unit_price", "discount_percent", "selected_options"},
 	"payment_webhook_events":        {"id", "event_key", "payment_id", "order_id", "status", "amount_cents", "received_at", "processed_at", "result", "payment_provider", "provider_payment_id"},
 	"order_payment_reviews":         {"id", "order_id", "reason", "payment_key", "payment_id", "provider", "provider_payment_id", "amount_cents", "status_at_event", "created_at", "resolved_at", "resolved_by", "resolution_note"},
@@ -45,6 +45,7 @@ var requiredCommerceColumns = map[string][]string{
 	"account_tokens":                {"id", "user_id", "purpose", "token_hash", "expires_at", "consumed_at", "created_at"},
 	"email_outbox":                  {"id", "event_key", "recipient", "template", "payload", "status", "attempts", "next_attempt_at", "locked_at", "sent_at", "last_error", "created_at", "updated_at"},
 	"marketing_subscriptions":       {"id", "email", "status", "source", "consent_at", "unsubscribed_at", "created_at", "updated_at"},
+	"store_settings":                {"id", "support_email", "support_whatsapp", "support_hours", "delivery_timing", "free_shipping_postal_ranges", "out_of_zone_shipping_fee", "updated_at", "updated_by"},
 }
 
 var requiredCommerceIndexes = []string{

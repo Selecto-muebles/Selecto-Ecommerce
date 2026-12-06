@@ -35,11 +35,11 @@ func enqueuePaymentStatusEmail(ctx context.Context, db mailinfra.QueryRower, cfg
 	}
 	if status == "paid" {
 		var receipt mailinfra.PurchaseReceipt
-		if err := db.QueryRow(ctx, `SELECT ROUND(total * 100)::BIGINT,
+		if err := db.QueryRow(ctx, `SELECT ROUND(total * 100)::BIGINT, ROUND(shipping_fee * 100)::BIGINT,
 			TO_CHAR(paid_at AT TIME ZONE 'America/Argentina/Buenos_Aires', 'DD/MM/YYYY HH24:MI'),
 			COALESCE(NULLIF(provider_payment_id,''), payment_id::TEXT, '')
 			FROM orders WHERE id=$1 AND status='paid'`, orderID).
-			Scan(&receipt.TotalCents, &receipt.PaidAt, &receipt.PaymentReference); err != nil {
+			Scan(&receipt.TotalCents, &receipt.ShippingCents, &receipt.PaidAt, &receipt.PaymentReference); err != nil {
 			return 0, err
 		}
 		payload["total"] = fmt.Sprintf("$ %.2f", money.Cents(receipt.TotalCents).Float64())
@@ -63,9 +63,11 @@ func enqueuePaymentStatusEmail(ctx context.Context, db mailinfra.QueryRower, cfg
 			finalLines += item.LineTotalCents
 			originalLines += item.OriginalUnitPriceCents * int64(item.Quantity)
 		}
-		if len(receipt.Lines) > 0 && finalLines == receipt.TotalCents && originalLines >= receipt.TotalCents {
+		// Lines add up to the products subtotal; the charged total adds shipping.
+		productsCents := receipt.TotalCents - receipt.ShippingCents
+		if len(receipt.Lines) > 0 && finalLines == productsCents && originalLines >= productsCents {
 			receipt.SubtotalCents = originalLines
-			receipt.DiscountCents = originalLines - receipt.TotalCents
+			receipt.DiscountCents = originalLines - productsCents
 			receipt.ShowBreakdown = true
 		}
 		var deliverySummary string

@@ -84,9 +84,12 @@ type CreateResult struct {
 	UserID        int
 	EmailOutboxID int64
 	Status        string
-	Total         money.Cents
-	Replayed      bool
-	Reservations  []Reservation
+	// Total is the amount charged: Subtotal (products) plus ShippingFee.
+	Total        money.Cents
+	Subtotal     money.Cents
+	ShippingFee  money.Cents
+	Replayed     bool
+	Reservations []Reservation
 }
 
 type CreatorRepository interface {
@@ -133,7 +136,7 @@ func (service *Creator) Create(ctx context.Context, input CreateInput) (CreateRe
 		service.logger.Info(logging.EventStockReserved, "product_id", reservation.ProductID, "public_id", utils.EncodeID(reservation.ProductID), "quantity", reservation.Quantity, "remaining_stock", reservation.RemainingStock)
 	}
 	if !result.Replayed {
-		service.logger.Info(logging.EventOrderCreated, "order_id", result.OrderID, "public_id", utils.EncodeID(result.OrderID), "user_id", result.UserID, "total_cents", int64(result.Total), "status", result.Status)
+		service.logger.Info(logging.EventOrderCreated, "order_id", result.OrderID, "public_id", utils.EncodeID(result.OrderID), "user_id", result.UserID, "total_cents", int64(result.Total), "shipping_fee_cents", int64(result.ShippingFee), "status", result.Status)
 	}
 	return result, nil
 }

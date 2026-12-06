@@ -1,6 +1,6 @@
 # API Gateway de Ecommerce durante el corte a Selecto
 
-`openapi.json` contiene las 95 rutas vigentes de Ecommerce, incluidas categorías,
+`openapi.json` contiene las 100 rutas vigentes de Ecommerce, incluidas categorías,
 contenido editorial, reseñas, recuperación de acceso administrativo, términos
 públicos, arrepentimiento, edición versionada de artículos legales y cuatro
 consultas administrativas de solo lectura para preparar la operación con Gestionar. Mantiene
@@ -10,6 +10,12 @@ también las cuatro rutas de tandas persistentes (`/admin/logistics/batches`,
 `/prepare`, `/{id}/export`, `/{id}/handoff`), la descarga de despachos y la
 renovación de sesiones de clientes. Agrega además `GET`/`POST
 /admin/product-families` para crear publicaciones con variantes desde Admin.
+Desde diciembre de 2026 suma la configuración de tienda editable desde Admin:
+`GET /store-settings` (pública, `Cache-Control: public, max-age=60`), `GET
+/shipping/quote?postal_code=1425` (pública) y `GET`/`PUT /admin/store-settings`
+(admin, con auditoría). Las rutas de revisión manual de pagos
+(`/admin/payment-reviews` y `/admin/payment-reviews/{id}/resolve`) ya estaban en
+este archivo pero no en la configuración activa del Gateway: hay que publicarla.
 El backend continúa siendo el Cloud Run privado
 `destry-ecommerce-staging`; no se crea otro Gateway, servicio, red ni
 balanceador.
@@ -47,7 +53,7 @@ gcloud api-gateway gateways update destry-ecommerce-staging-gw \
 ```
 
 Antes de actualizar se debe capturar el ID activo para rollback y comprobar que
-la configuración compilada conserva las 95 rutas esperadas. Después se prueban
+la configuración compilada conserva las 100 rutas esperadas. Después se prueban
 `/health`, catálogo, autenticación, CORS, recuperación administrativa,
 eliminación protegida de productos, newsletter, comunicaciones y detalle
 multiproveedor del Backoffice. También se comprueba que

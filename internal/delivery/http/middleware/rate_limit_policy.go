@@ -14,7 +14,7 @@ func rateLimitPolicy(c *gin.Context, limit int) (string, int) {
 		case "/product-images/:id", "/carousel-images/:id":
 			// Responsive photos and their thumbnails are distinct HTTP requests.
 			return "media", limit * 5
-		case "/products", "/categories", "/carousel-slides", "/products/:id/reviews":
+		case "/products", "/categories", "/carousel-slides", "/products/:id/reviews", "/store-settings":
 			return "catalog", limit
 		}
 	}

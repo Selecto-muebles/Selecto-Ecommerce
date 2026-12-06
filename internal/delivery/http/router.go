@@ -73,6 +73,8 @@ func SetupRouter(
 	r.POST("/auth/session/logout", handlers.LogoutCustomerSessionHandler(db, cfg))
 	r.GET("/products", handlers.GetProductsHandler(db, logger))
 	r.GET("/categories", handlers.ListCategoriesHandler(db, true))
+	r.GET("/store-settings", handlers.PublicStoreSettingsHandler(db))
+	r.GET("/shipping/quote", handlers.ShippingQuoteHandler(db))
 	r.GET("/product-images/:id", handlers.ProductImageHandler(db))
 	r.GET("/products/:id/reviews", handlers.ListProductReviewsHandler(db))
 	carousel := postgres.CarouselStore{Pool: db.Pool}
@@ -119,6 +121,8 @@ func SetupRouter(
 	admin.POST("/admin/legal/terms/publish", handlers.AdminLegalPublishHandler(db))
 	admin.GET("/admin/consumer-requests", handlers.AdminWithdrawalListHandler(db))
 	admin.PATCH("/admin/consumer-requests/:id", handlers.AdminWithdrawalUpdateHandler(db, notifiers...))
+	admin.GET("/admin/store-settings", handlers.AdminGetStoreSettingsHandler(db))
+	admin.PUT("/admin/store-settings", handlers.AdminReplaceStoreSettingsHandler(db, logger))
 	admin.GET("/admin/dashboard", handlers.GetAdminDashboardHandler(db, logger))
 	admin.GET("/admin/categories", handlers.ListCategoriesHandler(db, false))
 	admin.POST("/admin/categories", handlers.CreateCategoryHandler(db))

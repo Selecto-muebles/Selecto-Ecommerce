@@ -82,6 +82,19 @@
       "get":{"operationId":"PublicSitemap","produces":["application/xml"],"responses":{"200":{"description":"Dynamic commercial sitemap"}}},
       "options":{"operationId":"CorsPublicSitemap","responses":{"204":{"description":"Preflight"}}}
     },
+    "/store-settings": {
+      "get": {"operationId":"PublicStoreSettings","responses":{"200":{"description":"Canales de atención, plazos y reglas de envío; Cache-Control public, max-age=60"}}},
+      "options": {"operationId":"CorsPublicStoreSettings","responses":{"204":{"description":"Preflight"}}}
+    },
+    "/shipping/quote": {
+      "get": {"operationId":"PublicShippingQuote","parameters":[{"name":"postal_code","in":"query","required":true,"type":"string"}],"responses":{"200":{"description":"Costo de envío para el código postal"},"400":{"description":"Código postal inválido (invalid_input)"}}},
+      "options": {"operationId":"CorsPublicShippingQuote","responses":{"204":{"description":"Preflight"}}}
+    },
+    "/admin/store-settings": {
+      "get": {"operationId":"AdminGetStoreSettings","responses":{"200":{"description":"Configuración de tienda"}}},
+      "put": {"operationId":"AdminReplaceStoreSettings","responses":{"200":{"description":"Configuración reemplazada y auditada"},"400":{"description":"Datos inválidos (invalid_input)"}}},
+      "options": {"operationId":"CorsAdminStoreSettings","responses":{"204":{"description":"Preflight"}}}
+    },
     "/admin/categories/{id}": {
       "delete": {
         "operationId": "AdminDeleteCategory",

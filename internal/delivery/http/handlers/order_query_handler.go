@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 
 	"Selecto-Ecommerce/internal/infrastructure/database"
@@ -48,7 +49,7 @@ func GetMyOrdersHandler(db *database.DB) gin.HandlerFunc {
 
 		rows, err := db.Pool.Query(
 			c,
-			`SELECT o.id, o.user_id, o.status, COALESCE(o.payment_status,''), o.total, o.created_at
+			`SELECT o.id, o.user_id, o.status, COALESCE(o.payment_status,''), o.total, o.shipping_fee, o.created_at
 			 FROM orders o
 			 JOIN users u ON u.id = o.user_id
 			 WHERE u.email = $1
@@ -65,11 +66,12 @@ func GetMyOrdersHandler(db *database.DB) gin.HandlerFunc {
 		for rows.Next() {
 			var orderID int
 			var order OrderResponse
-			if err := rows.Scan(&orderID, &order.UserID, &order.Status, &order.PaymentStatus, &order.Total, &order.CreatedAt); err != nil {
+			if err := rows.Scan(&orderID, &order.UserID, &order.Status, &order.PaymentStatus, &order.Total, &order.ShippingFee, &order.CreatedAt); err != nil {
 				apperrors.Internal(c)
 				return
 			}
 			order.ID = utils.EncodeID(orderID)
+			order.Subtotal = orderSubtotal(order.Total, order.ShippingFee)
 			address, shipment, err := loadOrderShipping(c, db.Pool, orderID)
 			if err != nil {
 				apperrors.Internal(c)
@@ -86,7 +88,7 @@ func GetMyOrdersHandler(db *database.DB) gin.HandlerFunc {
 
 func fetchOrder(c *gin.Context, db *database.DB, orderID int, email string, allowAnyUser bool) (*OrderResponse, error) {
 	query := `SELECT o.id, o.user_id, o.status, COALESCE(o.payment_status,''),
-		(o.payment_id IS NOT NULL OR o.provider_payment_id IS NOT NULL), o.total, o.created_at
+		(o.payment_id IS NOT NULL OR o.provider_payment_id IS NOT NULL), o.total, o.shipping_fee, o.created_at
 		FROM orders o
 		JOIN users u ON u.id = o.user_id
 		WHERE o.id=$1`
@@ -99,11 +101,12 @@ func fetchOrder(c *gin.Context, db *database.DB, orderID int, email string, allo
 	var dbOrderID int
 	var order OrderResponse
 	var paymentRecorded bool
-	err := db.Pool.QueryRow(c, query, args...).Scan(&dbOrderID, &order.UserID, &order.Status, &order.PaymentStatus, &paymentRecorded, &order.Total, &order.CreatedAt)
+	err := db.Pool.QueryRow(c, query, args...).Scan(&dbOrderID, &order.UserID, &order.Status, &order.PaymentStatus, &paymentRecorded, &order.Total, &order.ShippingFee, &order.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	order.PaymentRecorded = &paymentRecorded
+	order.Subtotal = orderSubtotal(order.Total, order.ShippingFee)
 	order.ID = utils.EncodeID(dbOrderID)
 	order.ShippingAddress, order.Shipment, err = loadOrderShipping(c, db.Pool, orderID)
 	if err != nil {
@@ -145,4 +148,10 @@ func fetchOrder(c *gin.Context, db *database.DB, orderID int, email string, allo
 	}
 
 	return &order, rows.Err()
+}
+
+// orderSubtotal returns the products amount of an order. Orders created before
+// shipping was charged have shipping_fee = 0, so their subtotal equals the total.
+func orderSubtotal(total, shippingFee float64) float64 {
+	return math.Round((total-shippingFee)*100) / 100
 }

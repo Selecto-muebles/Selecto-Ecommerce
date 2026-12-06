@@ -97,12 +97,23 @@ func AdminGetOrderHandler(db *database.DB) gin.HandlerFunc {
 func adminOrderDetail(ctx context.Context, db *database.DB, id int) (gin.H, error) {
 	var userID int
 	var status, paymentStatus, paymentProvider, providerPaymentID, preferenceID, checkoutURL, environment string
-	var total float64
+	var total, shippingFee float64
 	var createdAt time.Time
 	var expiresAt, paidAt, cancelledAt sql.NullTime
 	var paymentID sql.NullInt64
 	var email, firstName, lastName, dni, streetAddress, streetNumber, postalCode, province, locality, phone string
-	err := db.Pool.QueryRow(ctx, `SELECT o.user_id, o.status, COALESCE(o.payment_status, ''), o.total, o.created_at, o.expires_at, o.paid_at, o.cancelled_at, o.payment_id, COALESCE(o.payment_provider, CASE WHEN o.payment_id IS NOT NULL THEN 'mercadopago' ELSE '' END), COALESCE(o.provider_payment_id, o.payment_id::TEXT, ''), COALESCE(o.active_payment_preference_id, ''), COALESCE(o.active_checkout_url, ''), COALESCE(o.active_payment_environment, ''), u.email, COALESCE(u.first_name, ''), COALESCE(u.last_name, ''), COALESCE(u.dni, ''), COALESCE(u.street_address, ''), COALESCE(u.street_number, ''), COALESCE(u.postal_code, ''), COALESCE(u.province, ''), COALESCE(u.locality, ''), COALESCE(u.phone_number, '') FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=$1`, id).Scan(&userID, &status, &paymentStatus, &total, &createdAt, &expiresAt, &paidAt, &cancelledAt, &paymentID, &paymentProvider, &providerPaymentID, &preferenceID, &checkoutURL, &environment, &email, &firstName, &lastName, &dni, &streetAddress, &streetNumber, &postalCode, &province, &locality, &phone)
+	err := db.Pool.QueryRow(ctx, `SELECT o.user_id, o.status, COALESCE(o.payment_status, ''), o.total, o.shipping_fee,
+		o.created_at, o.expires_at, o.paid_at, o.cancelled_at, o.payment_id,
+		COALESCE(o.payment_provider, CASE WHEN o.payment_id IS NOT NULL THEN 'mercadopago' ELSE '' END),
+		COALESCE(o.provider_payment_id, o.payment_id::TEXT, ''), COALESCE(o.active_payment_preference_id, ''),
+		COALESCE(o.active_checkout_url, ''), COALESCE(o.active_payment_environment, ''),
+		u.email, COALESCE(u.first_name, ''), COALESCE(u.last_name, ''), COALESCE(u.dni, ''),
+		COALESCE(u.street_address, ''), COALESCE(u.street_number, ''), COALESCE(u.postal_code, ''),
+		COALESCE(u.province, ''), COALESCE(u.locality, ''), COALESCE(u.phone_number, '')
+		FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=$1`, id).Scan(
+		&userID, &status, &paymentStatus, &total, &shippingFee, &createdAt, &expiresAt, &paidAt, &cancelledAt,
+		&paymentID, &paymentProvider, &providerPaymentID, &preferenceID, &checkoutURL, &environment,
+		&email, &firstName, &lastName, &dni, &streetAddress, &streetNumber, &postalCode, &province, &locality, &phone)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +137,22 @@ func adminOrderDetail(ctx context.Context, db *database.DB, id int) (gin.H, erro
 	for _, review := range paymentReviews {
 		needsPaymentReview = needsPaymentReview || review.Status == "open"
 	}
-	return gin.H{"id": utils.EncodeID(id), "status": status, "payment_status": paymentStatus, "total": total, "created_at": createdAt, "expires_at": nullableTime(expiresAt), "paid_at": nullableTime(paidAt), "cancelled_at": nullableTime(cancelledAt), "payment_id": nullableInt(paymentID), "payment_provider": paymentProvider, "provider_payment_id": providerPaymentID, "active_payment_preference_id": preferenceID, "active_checkout_url": checkoutURL, "active_payment_environment": environment, "customer": gin.H{"id": utils.EncodeID(userID), "email": email, "first_name": firstName, "last_name": lastName, "dni": dni, "street_address": streetAddress, "street_number": streetNumber, "postal_code": postalCode, "province": province, "locality": locality, "phone_number": phone}, "shipping_address": shippingAddress, "shipment": shipment, "items": items, "audit_logs": audit, "payment_reviews": paymentReviews, "needs_payment_review": needsPaymentReview}, nil
+	customer := gin.H{
+		"id": utils.EncodeID(userID), "email": email, "first_name": firstName, "last_name": lastName, "dni": dni,
+		"street_address": streetAddress, "street_number": streetNumber, "postal_code": postalCode,
+		"province": province, "locality": locality, "phone_number": phone,
+	}
+	return gin.H{
+		"id": utils.EncodeID(id), "status": status, "payment_status": paymentStatus,
+		"total": total, "subtotal": orderSubtotal(total, shippingFee), "shipping_fee": shippingFee,
+		"created_at": createdAt, "expires_at": nullableTime(expiresAt), "paid_at": nullableTime(paidAt),
+		"cancelled_at": nullableTime(cancelledAt), "payment_id": nullableInt(paymentID),
+		"payment_provider": paymentProvider, "provider_payment_id": providerPaymentID,
+		"active_payment_preference_id": preferenceID, "active_checkout_url": checkoutURL,
+		"active_payment_environment": environment, "customer": customer, "shipping_address": shippingAddress,
+		"shipment": shipment, "items": items, "audit_logs": audit, "payment_reviews": paymentReviews,
+		"needs_payment_review": needsPaymentReview,
+	}, nil
 }
 
 func adminOrderItems(ctx context.Context, db *database.DB, orderID int) ([]gin.H, error) {

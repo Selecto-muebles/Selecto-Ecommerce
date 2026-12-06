@@ -52,7 +52,10 @@ func CreateOrderHandler(db *database.DB, cfg *config.Config, logger *slog.Logger
 		if result.Replayed {
 			status = http.StatusOK
 		}
-		payload := gin.H{"order_id": utils.EncodeID(result.OrderID), "status": result.Status, "total": result.Total.Float64()}
+		payload := gin.H{
+			"order_id": utils.EncodeID(result.OrderID), "status": result.Status, "total": result.Total.Float64(),
+			"subtotal": result.Subtotal.Float64(), "shipping_fee": result.ShippingFee.Float64(),
+		}
 		if result.Replayed {
 			payload["replayed"] = true
 		}
