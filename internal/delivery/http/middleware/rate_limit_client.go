@@ -32,9 +32,27 @@ func RateLimitClient(edgeSecret string) gin.HandlerFunc {
 
 func rateLimitClient(c *gin.Context) string {
 	if address, ok := c.Get(rateLimitClientKey); ok {
-		return "edge:" + address.(string)
+		return "edge:" + rateLimitBucketAddress(address.(string))
 	}
 	// Prefixes prevent direct gateway traffic from spending a verified client's
 	// quota, even when a gateway address coincides with a visitor's address.
-	return "peer:" + c.ClientIP()
+	return "peer:" + rateLimitBucketAddress(c.ClientIP())
+}
+
+// rateLimitBucketAddress groups IPv6 clients by their /64: a single subscriber
+// usually owns a whole /64 and could otherwise rotate addresses for a new quota.
+func rateLimitBucketAddress(raw string) string {
+	ip, err := netip.ParseAddr(raw)
+	if err != nil {
+		return raw
+	}
+	ip = ip.Unmap()
+	if ip.Is4() {
+		return ip.String()
+	}
+	prefix, err := ip.WithZone("").Prefix(64)
+	if err != nil {
+		return ip.String()
+	}
+	return prefix.String()
 }

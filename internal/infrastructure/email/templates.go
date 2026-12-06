@@ -80,6 +80,9 @@ func Render(template string, raw json.RawMessage) (string, string, error) {
 		}
 		content += button("Ver detalle", value("url"))
 		return "Actualización de entrega de la orden " + value("order_id"), wrapper(content), nil
+	case "account_exists":
+		content := `<h2>Ya tenés una cuenta</h2><p>Alguien intentó crear una cuenta Selecto con este email, pero ya está registrado. Si fuiste vos, iniciá sesión (también podés entrar con Google si la creaste así) o recuperá tu contraseña.</p><p>Si no fuiste vos, ignorá este mensaje: tu cuenta no cambió.</p>`
+		return "Ya tenés una cuenta Selecto", wrapper(content + button("Iniciar sesión", value("login_url")) + button("Recuperar contraseña", value("reset_url"))), nil
 	case "newsletter_unsubscribe":
 		return "Confirmá la baja de novedades Selecto", wrapper(`<h2>Confirmá tu baja</h2><p>Recibimos una solicitud para dejar de recibir novedades comerciales. El enlace vence en 30 minutos.</p>` + button("Confirmar baja", value("url"))), nil
 	case "withdrawal_ack":

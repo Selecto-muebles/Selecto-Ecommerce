@@ -137,11 +137,7 @@ func PublicWithdrawalHandler(db *database.DB, cfg *config.Config, notifiers ...m
 			return
 		}
 		result.PublicCode = code
-		outboxID, err := mailinfra.EnqueueReturningID(c, tx, "withdrawal-ack:"+code, input.Email, "withdrawal_ack", gin.H{
-			"public_code":     code,
-			"order_reference": input.OrderReference,
-			"url":             strings.TrimRight(cfg.StorefrontURL, "/") + "/boton-de-arrepentimiento",
-		})
+		outboxID, err := enqueueWithdrawalAck(c, tx, cfg, input.Email, code, orderID)
 		if err != nil {
 			apperrors.Internal(c)
 			return
@@ -158,6 +154,26 @@ func PublicWithdrawalHandler(db *database.DB, cfg *config.Config, notifiers ...m
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusAccepted, result)
 	}
+}
+
+// enqueueWithdrawalAck sends the constancy of a withdrawal request. The form is
+// anonymous, so the message never repeats text typed by the requester (only an
+// order that matched the email is named) and each address receives a bounded
+// number of acknowledgements; the code is always returned in the API answer.
+func enqueueWithdrawalAck(c *gin.Context, tx pgx.Tx, cfg *config.Config, email, code string, orderID any) (int64, error) {
+	throttled, err := recipientMailThrottled(c, tx, email, "withdrawal_ack")
+	if err != nil || throttled {
+		return 0, err
+	}
+	reference := "sin orden asociada a este email (la revisaremos igual)"
+	if matched, ok := orderID.(int); ok {
+		reference = utils.EncodeID(matched)
+	}
+	return mailinfra.EnqueueReturningID(c, tx, "withdrawal-ack:"+code, email, "withdrawal_ack", gin.H{
+		"public_code":     code,
+		"order_reference": reference,
+		"url":             strings.TrimRight(cfg.StorefrontURL, "/") + "/boton-de-arrepentimiento",
+	})
 }
 
 func newWithdrawalCode() (string, error) {

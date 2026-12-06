@@ -45,6 +45,7 @@ var requiredCommerceColumns = map[string][]string{
 	"account_tokens":                {"id", "user_id", "purpose", "token_hash", "expires_at", "consumed_at", "created_at"},
 	"email_outbox":                  {"id", "event_key", "recipient", "template", "payload", "status", "attempts", "next_attempt_at", "locked_at", "sent_at", "last_error", "created_at", "updated_at"},
 	"marketing_subscriptions":       {"id", "email", "status", "source", "consent_at", "unsubscribed_at", "created_at", "updated_at"},
+	"login_failures":                {"email", "failures", "window_started_at", "locked_until"},
 	"store_settings":                {"id", "support_email", "support_whatsapp", "support_hours", "delivery_timing", "free_shipping_postal_ranges", "out_of_zone_shipping_fee", "updated_at", "updated_by"},
 }
 
