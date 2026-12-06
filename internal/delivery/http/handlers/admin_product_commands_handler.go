@@ -21,7 +21,7 @@ func AdminCreateProductHandler(db *database.DB, logger *slog.Logger) gin.Handler
 			apperrors.BadRequest(c, "invalid input")
 			return
 		}
-		if strings.TrimSpace(input.Name) == "" || input.Price == nil || *input.Price < 0 || input.Stock == nil || *input.Stock < 0 {
+		if strings.TrimSpace(input.Name) == "" || input.Price == nil || *input.Price <= 0 || input.Stock == nil || *input.Stock < 0 {
 			apperrors.BadRequest(c, "name, price and stock must be valid")
 			return
 		}
@@ -114,8 +114,8 @@ func AdminUpdateProductHandler(db *database.DB, logger *slog.Logger) gin.Handler
 			apperrors.BadRequest(c, "at least one editable field is required")
 			return
 		}
-		if input.Price != nil && *input.Price < 0 {
-			apperrors.BadRequest(c, "price must be valid")
+		if input.Price != nil && *input.Price <= 0 {
+			apperrors.BadRequest(c, "price must be greater than zero")
 			return
 		}
 		var beforeName, beforeSKU, beforeDescription, beforeCategory string
@@ -240,12 +240,25 @@ func AdminAdjustProductStockHandler(db *database.DB, logger *slog.Logger) gin.Ha
 			return
 		}
 		after := before
+		reserved := 0
 		if strings.TrimSpace(input.Mode) == "set" {
 			if input.Quantity == nil || *input.Quantity < 0 {
 				apperrors.BadRequest(c, "quantity must be valid")
 				return
 			}
-			after = *input.Quantity
+			// "set" declares the units on hand. products.stock is what is left to
+			// sell: units held by pending orders return to it when they expire, so
+			// they are discounted here instead of being counted twice.
+			if err := tx.QueryRow(c, `SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi
+				JOIN orders o ON o.id=oi.order_id WHERE oi.product_id=$1 AND o.status='pending'`, id).Scan(&reserved); err != nil {
+				apperrors.Internal(c)
+				return
+			}
+			if *input.Quantity < reserved {
+				apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, "quantity is lower than the units reserved by pending orders", gin.H{"current_stock": before, "reserved_units": reserved})
+				return
+			}
+			after = *input.Quantity - reserved
 		} else {
 			if input.Delta == nil || *input.Delta == 0 {
 				apperrors.BadRequest(c, "delta must be non-zero")
@@ -261,7 +274,7 @@ func AdminAdjustProductStockHandler(db *database.DB, logger *slog.Logger) gin.Ha
 			apperrors.Internal(c)
 			return
 		}
-		if err := writeAuditTx(c, tx, adminActor(c), "stock_adjusted", "product", id, gin.H{"before_stock": before, "after_stock": after, "delta": after - before, "reason": reason}); err != nil {
+		if err := writeAuditTx(c, tx, adminActor(c), "stock_adjusted", "product", id, gin.H{"before_stock": before, "after_stock": after, "delta": after - before, "reserved_units": reserved, "reason": reason}); err != nil {
 			apperrors.Internal(c)
 			return
 		}

@@ -107,7 +107,8 @@ func NewCreator(repository CreatorRepository, logger *slog.Logger) *Creator {
 
 func (service *Creator) Create(ctx context.Context, input CreateInput) (CreateResult, error) {
 	key := strings.TrimSpace(input.IdempotencyKey)
-	if key != "" && (len(key) < 8 || len(key) > 128) {
+	// The key is mandatory: a retried request must never create a second order.
+	if len(key) < 8 || len(key) > 128 {
 		return CreateResult{}, ErrInvalidIdempotencyKey
 	}
 	prepared, err := PrepareItems(input.Items)

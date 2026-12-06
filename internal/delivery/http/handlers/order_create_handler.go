@@ -86,6 +86,10 @@ func handleCreateOrderError(c *gin.Context, err error) {
 		apperrors.JSON(c, http.StatusBadRequest, apperrors.CodeInvalidInput, err.Error(), gin.H{"max_total_quantity": orderservice.MaxTotalQuantityPerOrder})
 	case errors.Is(err, orderservice.ErrUserNotFound):
 		apperrors.JSON(c, http.StatusUnauthorized, apperrors.CodeUnauthorized, err.Error(), nil)
+	case errors.Is(err, orderservice.ErrTooManyPendingOrders):
+		apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, err.Error(), gin.H{"max_pending_orders": orderservice.MaxPendingOrdersPerUser})
+	case errors.Is(err, orderservice.ErrPendingQuantityLimit):
+		apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, err.Error(), gin.H{"max_quantity": orderservice.MaxQuantityPerItem})
 	case errors.Is(err, orderservice.ErrIdempotencyConflict):
 		apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, err.Error(), nil)
 	case errors.Is(err, orderservice.ErrInvalidTermsVersion):

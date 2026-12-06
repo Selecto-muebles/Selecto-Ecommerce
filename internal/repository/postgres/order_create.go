@@ -62,6 +62,10 @@ func (repository *OrderRepository) Create(ctx context.Context, command orderserv
 		}
 	}
 
+	if err := enforcePendingOrderLimits(ctx, tx, repository.cfg, userID, command.PreparedItems); err != nil {
+		return orderservice.CreateResult{}, err
+	}
+
 	shippingProfile := command.ShippingProfile
 	var legalDocumentID int64
 	if err := tx.QueryRow(ctx, `SELECT id FROM legal_documents WHERE slug='terms' AND version=$1 AND published`, command.TermsVersion).Scan(&legalDocumentID); err != nil {
@@ -193,6 +197,11 @@ func reserveProducts(ctx context.Context, tx pgx.Tx, prepared orderservice.Prepa
 		}
 		if err != nil {
 			return 0, nil, nil, err
+		}
+		if priceCents <= 0 {
+			// A product without a price can never be charged: Mercado Pago would
+			// bill only the rest of the cart.
+			return 0, nil, nil, orderservice.InvalidProductError{ProductID: productID}
 		}
 		if stock < quantity {
 			return 0, nil, nil, orderservice.InsufficientStockError{ProductID: productID, Available: stock}

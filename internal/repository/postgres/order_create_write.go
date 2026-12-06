@@ -78,3 +78,36 @@ func insertOrderAuditAndEmail(ctx context.Context, tx pgx.Tx, cfg *config.Config
 	}
 	return mailinfra.EnqueueReturningID(ctx, tx, fmt.Sprintf("order-created:%d", orderID), email, "order_created", payload)
 }
+
+// enforcePendingOrderLimits stops one account from holding the catalogue with
+// unpaid orders. The user row lock serializes concurrent creations of the same
+// account, so the counts cannot be raced.
+func enforcePendingOrderLimits(ctx context.Context, tx pgx.Tx, cfg *config.Config, userID int, items orderservice.PreparedItems) error {
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM users WHERE id=$1 FOR UPDATE", userID); err != nil {
+		return err
+	}
+	const openOrders = `o.user_id=$1 AND o.status='pending' AND COALESCE(o.expires_at, o.created_at + make_interval(secs => $2)) > NOW()`
+	ttl := int(cfg.OrderPendingTTL.Seconds())
+	var pending int
+	if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM orders o WHERE "+openOrders, userID, ttl).Scan(&pending); err != nil {
+		return err
+	}
+	if pending >= orderservice.MaxPendingOrdersPerUser {
+		return orderservice.ErrTooManyPendingOrders
+	}
+	rows, err := tx.Query(ctx, "SELECT oi.product_id, SUM(oi.quantity) FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE "+openOrders+" GROUP BY oi.product_id", userID, ttl)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var productID, reserved int
+		if err := rows.Scan(&productID, &reserved); err != nil {
+			return err
+		}
+		if reserved+items.QuantityByProduct[productID] > orderservice.MaxQuantityPerItem && items.QuantityByProduct[productID] > 0 {
+			return orderservice.ErrPendingQuantityLimit
+		}
+	}
+	return rows.Err()
+}

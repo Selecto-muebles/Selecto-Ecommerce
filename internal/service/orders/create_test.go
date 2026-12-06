@@ -25,9 +25,11 @@ func (stub *creatorRepositoryStub) Create(_ context.Context, command CreateComma
 func TestCreatorRejectsInvalidIdempotencyKeyBeforePersistence(t *testing.T) {
 	repository := &creatorRepositoryStub{}
 	creator := NewCreator(repository, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	_, err := creator.Create(context.Background(), CreateInput{IdempotencyKey: "short", Items: []Item{{ProductID: 1, Quantity: 1}}})
-	if !errors.Is(err, ErrInvalidIdempotencyKey) {
-		t.Fatalf("expected invalid idempotency key, got %v", err)
+	for _, key := range []string{"short", "", "   "} {
+		_, err := creator.Create(context.Background(), CreateInput{IdempotencyKey: key, Items: []Item{{ProductID: 1, Quantity: 1}}})
+		if !errors.Is(err, ErrInvalidIdempotencyKey) {
+			t.Fatalf("key %q: expected invalid idempotency key, got %v", key, err)
+		}
 	}
 	if repository.command.PreparedItems.Grouped != nil {
 		t.Fatal("repository was called for invalid input")
