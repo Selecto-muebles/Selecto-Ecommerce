@@ -21,6 +21,7 @@ var paymentReviewReasonLabels = map[string]string{
 	paymentservice.ReviewAmountMismatch:       "El monto cobrado no coincide con el total de la orden",
 	paymentservice.ReviewPaidOnCancelledOrder: "Pago aprobado sobre una orden cancelada o rechazada",
 	paymentservice.ReviewShipmentCancelled:    "Envío cancelado de una orden pagada: devolver el dinero o resolver la entrega",
+	paymentservice.ReviewSellerMismatch:       "Pago aprobado que cobró otra cuenta de Mercado Pago: la orden no se marcó como pagada",
 }
 
 type paymentReviewInput struct {
@@ -112,7 +113,7 @@ func paymentReviewAlertRecipients(ctx context.Context, tx pgx.Tx, cfg *config.Co
 // neither applied nor reviewed is processed again so that it reaches the review
 // queue instead of being acknowledged silently.
 func duplicatePaymentEventState(ctx context.Context, tx pgx.Tx, eventKey string, orderID int, paymentKey, status string) (bool, string, error) {
-	if status != "paid" {
+	if status != "paid" && status != paymentservice.StatusSellerMismatch {
 		return false, "", nil
 	}
 	var reason string

@@ -16,7 +16,7 @@ func NormalizeStatus(value string) (string, error) {
 		return "paid", nil
 	}
 	switch status {
-	case "paid", "failed", "cancelled":
+	case "paid", "failed", "cancelled", StatusSellerMismatch:
 		return status, nil
 	default:
 		return "", errors.New("invalid status")
@@ -44,7 +44,12 @@ const (
 	ReviewPaidOnCancelledOrder = "paid_on_cancelled_order"
 	// ReviewShipmentCancelled flags a paid order whose delivery was cancelled:
 	// the customer must be refunded or the order delivered some other way.
-	ReviewShipmentCancelled     = "shipment_cancelled"
+	ReviewShipmentCancelled = "shipment_cancelled"
+	// ReviewSellerMismatch flags an approved payment of one of our orders that
+	// another Mercado Pago account collected: the order is not paid to the store.
+	ReviewSellerMismatch = "seller_mismatch"
+	// StatusSellerMismatch is how the payments service reports that payment.
+	StatusSellerMismatch        = "seller_mismatch"
 	legacyProviderWithoutPrefix = "mercadopago"
 )
 
