@@ -96,6 +96,9 @@ func TestAdminCannotPublishProductsWithoutPrice(t *testing.T) {
 	if code != http.StatusBadRequest {
 		t.Fatalf("create with price 0 = %d %v", code, out)
 	}
+	if code, out := performAdminRequest(t, CreateProductHandler(db, logger), http.MethodPost, "/products", `{"name":"Sin precio","price":0,"stock":1}`, nil); code != http.StatusBadRequest {
+		t.Fatalf("legacy create with price 0 = %d %v", code, out)
+	}
 	var productID int
 	if err := pool.QueryRow(ctx, `INSERT INTO products (name,price,stock,active) VALUES ('Legacy zero price',0,1,FALSE) RETURNING id`).Scan(&productID); err != nil {
 		t.Fatal(err)
