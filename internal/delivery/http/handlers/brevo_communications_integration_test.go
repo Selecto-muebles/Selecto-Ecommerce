@@ -130,8 +130,9 @@ func TestBrevoWebhookDuplicateLateDeliveryAndSuppression(t *testing.T) {
 		t.Fatal("marketing bounce not accepted")
 	}
 	res = marketingRequest(NewsletterSubscribeHandler(db), "/marketing/newsletter", fmt.Sprintf(`{"email":%q,"consent":true}`, email))
-	if res.Code != 409 {
-		t.Fatalf("suppressed address resubscribed: %d %s", res.Code, res.Body)
+	// Same answer as any subscription (no enumeration), but the suppression holds.
+	if res.Code != 202 {
+		t.Fatalf("suppressed address answer: %d %s", res.Code, res.Body)
 	}
 	if err := pool.QueryRow(ctx, "SELECT status FROM commerce.marketing_subscriptions WHERE email=$1", email).Scan(&status); err != nil || status != "unsubscribed" {
 		t.Fatalf("suppression lost: %s %v", status, err)

@@ -70,12 +70,14 @@ func RequestContext(logger *slog.Logger) gin.HandlerFunc {
 	sampler := &requestLogSampler{}
 
 	return func(c *gin.Context) {
+		// Client-supplied identifiers end up in logs, response headers and calls to
+		// the payments service: only short opaque tokens are accepted.
 		requestID := c.GetHeader("X-Request-ID")
-		if requestID == "" {
+		if !validRequestID(requestID) {
 			requestID = utils.NewRequestID()
 		}
 		correlationID := c.GetHeader("X-Correlation-ID")
-		if correlationID == "" {
+		if !validRequestID(correlationID) {
 			correlationID = requestID
 		}
 
@@ -142,4 +144,16 @@ func NoCache(c *gin.Context) {
 func PrivateResponses(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.Next()
+}
+
+func validRequestID(value string) bool {
+	if value == "" || len(value) > 128 {
+		return false
+	}
+	for _, char := range value {
+		if !(char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || char == '-' || char == '_' || char == '.' || char == ':') {
+			return false
+		}
+	}
+	return true
 }

@@ -23,8 +23,15 @@ func TraceRequests() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		parent := otel.GetTextMapPropagator().Extract(c.Request.Context(), propagation.HeaderCarrier(c.Request.Header))
-		ctx, span := otel.Tracer("selecto-ecommerce/http").Start(parent, c.Request.Method+" HTTP", trace.WithSpanKind(trace.SpanKindServer))
+		// A caller-supplied traceparent is only linked, never adopted: adopting it
+		// would let any client pick a trace ID below the sampling ratio and force
+		// every one of its requests to be traced and flushed.
+		remote := trace.SpanContextFromContext(otel.GetTextMapPropagator().Extract(c.Request.Context(), propagation.HeaderCarrier(c.Request.Header)))
+		options := []trace.SpanStartOption{trace.WithSpanKind(trace.SpanKindServer), trace.WithNewRoot()}
+		if remote.IsValid() {
+			options = append(options, trace.WithLinks(trace.Link{SpanContext: remote}))
+		}
+		ctx, span := otel.Tracer("selecto-ecommerce/http").Start(c.Request.Context(), c.Request.Method+" HTTP", options...)
 		c.Request = c.Request.WithContext(ctx)
 		defer func() {
 			span.End()

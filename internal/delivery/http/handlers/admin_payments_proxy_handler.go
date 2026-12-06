@@ -25,6 +25,10 @@ func AdminPaymentsProxyHandler(cfg *config.Config, targetPath string) gin.Handle
 		}
 		path := targetPath
 		for _, param := range c.Params {
+			if !safeProxySegment(param.Value) {
+				apperrors.BadRequest(c, "invalid "+param.Key)
+				return
+			}
 			path = strings.ReplaceAll(path, ":"+param.Key, url.PathEscape(param.Value))
 		}
 		endpoint := cfg.PaymentsServiceURL + path
@@ -58,4 +62,18 @@ func addInternalAdminHeaders(req *http.Request, secret string, body []byte, requ
 
 func internalAdminSignature(secret, timestamp string, body []byte) string {
 	return serviceauth.Signature(secret, timestamp, body)
+}
+
+// safeProxySegment keeps a path parameter inside its route on the payments
+// service: identifiers are short tokens, never "." or ".." segments.
+func safeProxySegment(value string) bool {
+	if value == "" || value == "." || value == ".." || len(value) > 128 {
+		return false
+	}
+	for _, char := range value {
+		if !(char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || char == '-' || char == '_' || char == '.' || char == ':') {
+			return false
+		}
+	}
+	return true
 }

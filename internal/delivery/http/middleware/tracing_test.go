@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
@@ -64,5 +65,32 @@ func TestTraceRequestsFlushesSampledSpansBeforeRequestEnds(t *testing.T) {
 	spans := exporter.GetSpans()
 	if len(spans) != 1 || spans[0].Name != "GET /catalog" {
 		t.Fatalf("sampled request was not exported before returning: %v", spans)
+	}
+}
+
+func TestTraceRequestsIgnoresClientChosenTraceIdentity(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder), sdktrace.WithSampler(sdktrace.TraceIDRatioBased(0.01)))
+	previous := otel.GetTracerProvider()
+	previousPropagator := otel.GetTextMapPropagator()
+	otel.SetTracerProvider(provider)
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	t.Cleanup(func() {
+		otel.SetTracerProvider(previous)
+		otel.SetTextMapPropagator(previousPropagator)
+		_ = provider.Shutdown(t.Context())
+	})
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(TraceRequests())
+	router.GET("/catalog", func(c *gin.Context) { c.Status(http.StatusOK) })
+	for i := 0; i < 50; i++ {
+		request := httptest.NewRequest(http.MethodGet, "/catalog", nil)
+		// Trace ID 0...01 is always below a ratio threshold.
+		request.Header.Set("traceparent", "00-00000000000000000000000000000001-0000000000000001-01")
+		router.ServeHTTP(httptest.NewRecorder(), request)
+	}
+	if sampled := len(recorder.Ended()); sampled > 10 {
+		t.Fatalf("client-chosen trace IDs forced %d of 50 requests to be sampled", sampled)
 	}
 }
