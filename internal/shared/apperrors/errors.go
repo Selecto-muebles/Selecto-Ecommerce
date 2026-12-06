@@ -23,6 +23,7 @@ const (
 	CodeInsufficientStock      Code = "insufficient_stock"
 	CodeReviewPurchaseRequired Code = "review_purchase_required"
 	CodeReviewRemoved          Code = "review_removed"
+	CodePaymentInProgress      Code = "payment_in_progress"
 )
 
 func JSON(c *gin.Context, status int, code Code, message string, details gin.H) {

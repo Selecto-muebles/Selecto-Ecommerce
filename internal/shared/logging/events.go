@@ -34,6 +34,8 @@ const (
 	EventPaymentWebhookAmountRejected    = "payment_webhook_amount_rejected"
 	EventPaymentWebhookStockFailed       = "payment_webhook_stock_recovery_failed"
 	EventPaymentWebhookApplied           = "payment_webhook_applied"
+	EventPaymentWebhookReviewRequired    = "payment_webhook_review_required"
+	EventAdminPaymentReviewResolved      = "admin_payment_review_resolved"
 	EventExpiredOrderReleaseFailed       = "expired_order_release_failed"
 	EventExpiredOrderReleaseCompleted    = "expired_order_release_completed"
 )

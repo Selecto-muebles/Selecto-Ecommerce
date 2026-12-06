@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -12,6 +13,10 @@ type orderStockItem struct {
 	quantity  int
 }
 
+// ErrInsufficientStock identifies a reservation rejected by available stock, as
+// opposed to a database failure.
+var ErrInsufficientStock = errors.New("insufficient stock")
+
 func ReserveOrderStock(ctx context.Context, tx pgx.Tx, orderID int) error {
 	return applyOrderStockItems(ctx, tx, orderID, func(item orderStockItem) error {
 		commandTag, err := tx.Exec(ctx, "UPDATE products SET stock = stock - $1 WHERE id=$2 AND stock >= $1", item.quantity, item.productID)
@@ -19,7 +24,7 @@ func ReserveOrderStock(ctx context.Context, tx pgx.Tx, orderID int) error {
 			return err
 		}
 		if commandTag.RowsAffected() == 0 {
-			return fmt.Errorf("insufficient stock for product_id=%d", item.productID)
+			return fmt.Errorf("%w for product_id=%d", ErrInsufficientStock, item.productID)
 		}
 		return nil
 	})

@@ -60,6 +60,8 @@ type Config struct {
 	EmailTasksServiceAccount  string
 	EmailTasksAudience        string
 	EmailTasksDispatchTimeout time.Duration
+	// PaymentReviewAlertEmails receive an alert when an approved payment needs manual review.
+	PaymentReviewAlertEmails []string
 }
 
 func (c *Config) Validate() error {
@@ -113,6 +115,11 @@ func (c *Config) Validate() error {
 	}
 	if err := c.validateEmailTasks(); err != nil {
 		return err
+	}
+	for _, recipient := range c.PaymentReviewAlertEmails {
+		if address, err := mail.ParseAddress(recipient); err != nil || address.Address != recipient {
+			return errors.New("PAYMENT_REVIEW_ALERT_EMAIL must contain plain email addresses separated by commas")
+		}
 	}
 	if err := c.validateBrevo(); err != nil {
 		return err

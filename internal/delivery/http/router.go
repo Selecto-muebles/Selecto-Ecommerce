@@ -147,6 +147,8 @@ func SetupRouter(
 	admin.GET("/admin/orders", handlers.AdminListOrdersHandler(db))
 	admin.GET("/admin/orders/:id", handlers.AdminGetOrderHandler(db))
 	admin.POST("/admin/orders/:id/cancel", handlers.AdminCancelOrderHandler(db, logger))
+	admin.GET("/admin/payment-reviews", handlers.AdminListPaymentReviewsHandler(db))
+	admin.POST("/admin/payment-reviews/:id/resolve", handlers.AdminResolvePaymentReviewHandler(db, logger))
 	admin.PATCH("/admin/orders/:id/shipment", handlers.AdminUpdateShipmentHandler(db, cfg, logger, notifiers...))
 	admin.GET("/admin/integrations/gestionar/status", handlers.AdminGestionarStatusHandler(cfg))
 	admin.GET("/admin/integrations/gestionar/pickup-times", handlers.AdminGestionarPickupTimesHandler(
