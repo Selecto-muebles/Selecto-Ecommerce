@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"Selecto-Ecommerce/internal/shared/serviceauth"
 	"crypto/hmac"
 	"encoding/json"
 	"io"
@@ -28,7 +29,7 @@ func TestMarketplaceOAuthCallbackForwardsOnlySignedCodeAndState(t *testing.T) {
 		if err := json.Unmarshal(body, &payload); err != nil || payload["code"] != "secretcode" || payload["state"] != state {
 			t.Errorf("invalid forwarded OAuth fields: %v", err)
 		}
-		want := "sha256=" + internalAdminSignature(secret, request.Header.Get("X-Service-Timestamp"), body)
+		want := "sha256=" + serviceauth.Signature(secret, request.Header.Get("X-Service-Timestamp"), body)
 		if !hmac.Equal([]byte(want), []byte(request.Header.Get("X-Service-Signature"))) {
 			t.Error("OAuth callback was not signed with the internal service secret")
 		}

@@ -48,7 +48,7 @@ func TestMarketingSubscriptionLifecycle(t *testing.T) {
 		"/admin/marketing/subscriptions?status=subscribed&page=1&page_size=100",
 		nil,
 	)
-	AdminListMarketingSubscriptionsHandler(db)(listContext)
+	AdminOperationsListMarketingSubscriptionsHandler(db)(listContext)
 	if list.Code != http.StatusOK {
 		t.Fatalf("list status = %d body=%s", list.Code, list.Body.String())
 	}

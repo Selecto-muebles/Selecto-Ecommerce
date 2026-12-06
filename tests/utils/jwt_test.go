@@ -12,9 +12,9 @@ import (
 func TestGenerateAndValidateToken(t *testing.T) {
 	secret := "01234567890123456789012345678901"
 
-	token, err := utils.GenerateToken("admin@example.com", "admin", secret, time.Hour)
+	token, err := utils.GenerateTokenWithVersion("admin@example.com", "admin", 0, secret, time.Hour)
 	if err != nil {
-		t.Fatalf("GenerateToken() error = %v", err)
+		t.Fatalf("GenerateTokenWithVersion() error = %v", err)
 	}
 
 	claims, err := utils.ValidateToken(token, secret)
@@ -42,9 +42,9 @@ func TestGenerateAndValidateTokenPreservesSessionVersion(t *testing.T) {
 }
 
 func TestValidateTokenRejectsExpiredToken(t *testing.T) {
-	token, err := utils.GenerateToken("user@example.com", "user", "01234567890123456789012345678901", -time.Second)
+	token, err := utils.GenerateTokenWithVersion("user@example.com", "user", 0, "01234567890123456789012345678901", -time.Second)
 	if err != nil {
-		t.Fatalf("GenerateToken() error = %v", err)
+		t.Fatalf("GenerateTokenWithVersion() error = %v", err)
 	}
 	if _, err := utils.ValidateToken(token, "01234567890123456789012345678901"); err == nil {
 		t.Fatal("ValidateToken() error = nil, want expired token error")
@@ -67,9 +67,9 @@ func TestValidateTokenRejectsNoneAlgorithm(t *testing.T) {
 }
 
 func TestValidateTokenRejectsWrongSecret(t *testing.T) {
-	token, err := utils.GenerateToken("user@example.com", "user", "01234567890123456789012345678901", time.Hour)
+	token, err := utils.GenerateTokenWithVersion("user@example.com", "user", 0, "01234567890123456789012345678901", time.Hour)
 	if err != nil {
-		t.Fatalf("GenerateToken() error = %v", err)
+		t.Fatalf("GenerateTokenWithVersion() error = %v", err)
 	}
 
 	if _, err := utils.ValidateToken(token, "abcdefghijklmnopqrstuvwxyz123456"); err == nil {

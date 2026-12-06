@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"Selecto-Ecommerce/internal/shared/serviceauth"
 	"bytes"
 	"crypto/hmac"
 	"log/slog"
@@ -51,7 +52,7 @@ func TestAdminPaymentsProxyPreservesContractAndSignsRequest(t *testing.T) {
 		}
 		timestamp := r.Header.Get("X-Service-Timestamp")
 		signature := r.Header.Get("X-Service-Signature")
-		want := "sha256=" + internalAdminSignature(secret, timestamp, nil)
+		want := "sha256=" + serviceauth.Signature(secret, timestamp, nil)
 		if timestamp == "" || !hmac.Equal([]byte(signature), []byte(want)) {
 			t.Errorf("invalid internal signature timestamp=%q signature=%q", timestamp, signature)
 		}

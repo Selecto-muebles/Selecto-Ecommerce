@@ -190,11 +190,6 @@ func SetupRouter(
 
 	admin.POST("/products", handlers.CreateProductHandler(db, logger))
 	admin.GET("/admin/metrics", handlers.GetMetricsHandler(db, logger))
-	admin.GET("/admin/test", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"message": "welcome admin",
-		})
-	})
 
 	return r
 }

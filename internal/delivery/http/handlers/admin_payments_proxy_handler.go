@@ -60,10 +60,6 @@ func addInternalAdminHeaders(req *http.Request, secret string, body []byte, requ
 	serviceauth.AddHeaders(req, secret, body, requestID, correlationID)
 }
 
-func internalAdminSignature(secret, timestamp string, body []byte) string {
-	return serviceauth.Signature(secret, timestamp, body)
-}
-
 // safeProxySegment keeps a path parameter inside its route on the payments
 // service: identifiers are short tokens, never "." or ".." segments.
 func safeProxySegment(value string) bool {

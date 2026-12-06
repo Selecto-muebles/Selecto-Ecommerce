@@ -161,11 +161,3 @@ func SubmitProductReviewHandler(db *database.DB) gin.HandlerFunc {
 		c.JSON(http.StatusCreated, gin.H{"id": utils.EncodeID(reviewID), "status": status})
 	}
 }
-
-func AdminListProductReviewsHandler(db *database.DB) gin.HandlerFunc {
-	return AdminOperationsListProductReviewsHandler(db)
-}
-
-func AdminModerateProductReviewHandler(db *database.DB) gin.HandlerFunc {
-	return AdminOperationsModerateProductReviewHandler(db)
-}
