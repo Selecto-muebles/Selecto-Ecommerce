@@ -30,6 +30,12 @@ func RateLimitClient(edgeSecret string) gin.HandlerFunc {
 	}
 }
 
+// ClientNetwork is the client identity used by the rate limits: the verified
+// edge address or the peer address, with IPv6 grouped by /64.
+func ClientNetwork(c *gin.Context) string {
+	return rateLimitClient(c)
+}
+
 func rateLimitClient(c *gin.Context) string {
 	if address, ok := c.Get(rateLimitClientKey); ok {
 		return "edge:" + rateLimitBucketAddress(address.(string))

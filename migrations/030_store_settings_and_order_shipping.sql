@@ -1,6 +1,9 @@
 -- Additive: commercial settings editable from the admin (one row) and the shipping fee
 -- charged with each order. orders.total keeps meaning "amount charged" and now includes
 -- shipping_fee; existing orders get shipping_fee = 0, so their total is their subtotal.
+-- Fail fast instead of queueing order traffic behind a long-held lock; the deploy retries.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE IF NOT EXISTS store_settings (
     id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
     support_email TEXT NOT NULL DEFAULT '' CHECK (LENGTH(support_email) <= 254),

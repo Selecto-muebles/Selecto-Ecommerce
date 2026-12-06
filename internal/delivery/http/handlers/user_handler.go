@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"Selecto-Ecommerce/internal/config"
+	"Selecto-Ecommerce/internal/delivery/http/middleware"
 	"Selecto-Ecommerce/internal/infrastructure/database"
 	mailinfra "Selecto-Ecommerce/internal/infrastructure/email"
 	"Selecto-Ecommerce/internal/shared/apperrors"
@@ -220,7 +221,8 @@ func LoginHandler(db *database.DB, cfg *config.Config, logger *slog.Logger) gin.
 			apperrors.JSON(c, http.StatusUnauthorized, apperrors.CodeUnauthorized, "invalid credentials", nil)
 			return
 		}
-		if remaining, err := loginLockRemaining(c, db.Pool, input.Email); err != nil {
+		attemptKey := loginAttemptKey(input.Email, middleware.ClientNetwork(c))
+		if remaining, err := loginLockRemaining(c, db.Pool, attemptKey); err != nil {
 			apperrors.Internal(c)
 			return
 		} else if remaining > 0 {
@@ -230,7 +232,7 @@ func LoginHandler(db *database.DB, cfg *config.Config, logger *slog.Logger) gin.
 			return
 		}
 		rejectCredentials := func(reason string, userID int) {
-			if err := recordLoginFailure(c, db.Pool, input.Email); err != nil {
+			if err := recordLoginFailure(c, db.Pool, attemptKey); err != nil {
 				apperrors.Internal(c)
 				return
 			}

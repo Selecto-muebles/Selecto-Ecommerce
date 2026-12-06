@@ -41,7 +41,7 @@ func TestLoginLocksAnAddressAfterRepeatedFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, "DELETE FROM login_failures WHERE email=ANY($1)", []string{email, unknown})
+		_, _ = pool.Exec(ctx, "DELETE FROM login_failures WHERE starts_with(attempt_key, $1) OR starts_with(attempt_key, $2)", email+"|", unknown+"|")
 		_, _ = pool.Exec(ctx, "DELETE FROM customer_refresh_sessions WHERE user_id=(SELECT id FROM users WHERE email=$1)", email)
 		_, _ = pool.Exec(ctx, "DELETE FROM users WHERE email=$1", email)
 	})
@@ -69,6 +69,23 @@ func TestLoginLocksAnAddressAfterRepeatedFailures(t *testing.T) {
 		if recorder.Code != http.StatusTooManyRequests || recorder.Header().Get("Retry-After") == "" {
 			t.Fatalf("locked %s = %d %v, want 429 with Retry-After", address, recorder.Code, recorder.Header())
 		}
+	}
+	// The lockout belongs to the attacking network: the owner, from another
+	// network, still signs in, and a correct password clears every lockout.
+	fromOwner := func(password string) int {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Request = httptest.NewRequest(http.MethodPost, "/login", bytes.NewBufferString(fmt.Sprintf(`{"email":%q,"password":%q}`, email, password)))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Request.RemoteAddr = "198.51.100.7:4321"
+		login(c)
+		return recorder.Code
+	}
+	if code := fromOwner("correct-password"); code != http.StatusOK {
+		t.Fatalf("owner from another network = %d, want 200", code)
+	}
+	if code := attempt(email, "correct-password"); code != http.StatusOK {
+		t.Fatalf("after the owner signed in, attacking network = %d, want 200 (failures cleared)", code)
 	}
 }
 

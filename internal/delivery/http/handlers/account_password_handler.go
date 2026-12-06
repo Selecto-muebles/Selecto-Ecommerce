@@ -58,6 +58,11 @@ func resetPasswordHandler(db *database.DB, role string, audit bool) gin.HandlerF
 			apperrors.Internal(c)
 			return
 		}
+		// A new password lifts any lockout, including one caused by someone else.
+		if err := clearLoginFailures(c, tx, email); err != nil {
+			apperrors.Internal(c)
+			return
+		}
 		if audit {
 			if _, err := tx.Exec(c, "INSERT INTO audit_logs (actor_email, action, entity_type, entity_id, metadata) VALUES ($1, 'admin_password_reset', 'user', $2, '{}'::jsonb)", email, userID); err != nil {
 				apperrors.Internal(c)
