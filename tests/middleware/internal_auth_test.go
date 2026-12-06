@@ -40,7 +40,7 @@ func TestInternalWebhookAuthAcceptsServiceHeaders(t *testing.T) {
 	}
 }
 
-func TestInternalWebhookAuthAcceptsLegacySelectoHeaders(t *testing.T) {
+func TestInternalWebhookAuthRejectsLegacySelectoHeaders(t *testing.T) {
 	resp := performInternalWebhookAuthRequest(t, authRequest{
 		setHeaders: func(req *http.Request, secret string, timestamp string, body []byte) {
 			req.Header.Set(legacyTimestampHeader, timestamp)
@@ -48,8 +48,8 @@ func TestInternalWebhookAuthAcceptsLegacySelectoHeaders(t *testing.T) {
 		},
 	})
 
-	if resp.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, want %d body=%s", resp.Code, http.StatusNoContent, resp.Body.String())
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d body=%s", resp.Code, http.StatusUnauthorized, resp.Body.String())
 	}
 }
 

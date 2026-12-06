@@ -1,23 +1,20 @@
 package http
 
 import (
+	"slices"
 	"testing"
 
 	"Selecto-Ecommerce/internal/config"
 )
 
-func TestCorsAllowsInternalHeadersDuringCutover(t *testing.T) {
+func TestCorsNoLongerAllowsCutoverSignatureHeaders(t *testing.T) {
 	headers := corsConfig(&config.Config{AppEnv: "production"}).AllowHeaders
-	for _, expected := range []string{"X-Service-Signature", "X-Selecto-Signature", "X-Destry-Signature"} {
-		found := false
-		for _, header := range headers {
-			if header == expected {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Fatalf("CORS is missing %s", expected)
+	if !slices.Contains(headers, "Idempotency-Key") || !slices.Contains(headers, "Authorization") {
+		t.Fatalf("CORS lost required headers: %v", headers)
+	}
+	for _, legacy := range []string{"X-Selecto-Signature", "X-Selecto-Timestamp", "X-Destry-Signature", "X-Destry-Timestamp"} {
+		if slices.Contains(headers, legacy) {
+			t.Fatalf("CORS still allows %s", legacy)
 		}
 	}
 }

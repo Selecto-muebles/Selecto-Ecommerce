@@ -7,25 +7,20 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func TestNormalizedInternalAuthHeadersAcceptsCutoverAliases(t *testing.T) {
+func TestNormalizedInternalAuthHeadersIgnoresCutoverAliases(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	tests := []struct {
-		name, timestampHeader, signatureHeader string
-	}{
-		{name: "standard", timestampHeader: serviceTimestampHeader, signatureHeader: serviceSignatureHeader},
-		{name: "selecto legacy", timestampHeader: legacyTimestampHeader, signatureHeader: legacySignatureHeader},
-		{name: "destry legacy", timestampHeader: destryTimestampHeader, signatureHeader: destrySignatureHeader},
+	context, _ := gin.CreateTestContext(httptest.NewRecorder())
+	context.Request = httptest.NewRequest("POST", "/payments/webhook", nil)
+	context.Request.Header.Set("X-Selecto-Timestamp", "123")
+	context.Request.Header.Set("X-Selecto-Signature", "signature")
+	context.Request.Header.Set("X-Destry-Timestamp", "123")
+	context.Request.Header.Set("X-Destry-Signature", "signature")
+	if headers := normalizedInternalAuthHeaders(context); headers.timestamp != "" || headers.signature != "" {
+		t.Fatalf("legacy headers were accepted: %+v", headers)
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			context, _ := gin.CreateTestContext(httptest.NewRecorder())
-			context.Request = httptest.NewRequest("POST", "/payments/webhook", nil)
-			context.Request.Header.Set(test.timestampHeader, "123")
-			context.Request.Header.Set(test.signatureHeader, "signature")
-			headers := normalizedInternalAuthHeaders(context)
-			if headers.timestamp != "123" || headers.signature != "signature" {
-				t.Fatalf("normalized headers = %+v", headers)
-			}
-		})
+	context.Request.Header.Set(serviceTimestampHeader, "123")
+	context.Request.Header.Set(serviceSignatureHeader, "signature")
+	if headers := normalizedInternalAuthHeaders(context); headers.timestamp != "123" || headers.signature != "signature" {
+		t.Fatalf("service headers = %+v", headers)
 	}
 }

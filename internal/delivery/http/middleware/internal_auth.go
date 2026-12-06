@@ -20,10 +20,6 @@ const (
 	serviceNameHeader        = "X-Service-Name"
 	serviceSignatureHeader   = "X-Service-Signature"
 	serviceTimestampHeader   = "X-Service-Timestamp"
-	legacySignatureHeader    = "X-Selecto-Signature"
-	legacyTimestampHeader    = "X-Selecto-Timestamp"
-	destrySignatureHeader    = "X-Destry-Signature"
-	destryTimestampHeader    = "X-Destry-Timestamp"
 	idempotencyKeyHeader     = "Idempotency-Key"
 	internalSignatureContext = "internal_signature"
 	internalTimestampContext = "internal_timestamp"
@@ -94,16 +90,10 @@ type internalAuthHeaders struct {
 }
 
 func normalizedInternalAuthHeaders(c *gin.Context) internalAuthHeaders {
+	// Payments is the only caller and signs with X-Service-*; the X-Selecto-* and
+	// X-Destry-* aliases of the cutover are no longer accepted.
 	timestamp := c.GetHeader(serviceTimestampHeader)
 	signature := c.GetHeader(serviceSignatureHeader)
-	if timestamp == "" || signature == "" {
-		timestamp = c.GetHeader(legacyTimestampHeader)
-		signature = c.GetHeader(legacySignatureHeader)
-	}
-	if timestamp == "" || signature == "" {
-		timestamp = c.GetHeader(destryTimestampHeader)
-		signature = c.GetHeader(destrySignatureHeader)
-	}
 
 	return internalAuthHeaders{
 		timestamp:      timestamp,
