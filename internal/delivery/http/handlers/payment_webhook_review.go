@@ -72,8 +72,12 @@ func recordPaymentReview(ctx context.Context, tx pgx.Tx, cfg *config.Config, inp
 		label = input.Reason
 	}
 	publicID := utils.EncodeID(input.OrderID)
-	outboxIDs := make([]int64, 0, len(cfg.PaymentReviewAlertEmails))
-	for _, recipient := range cfg.PaymentReviewAlertEmails {
+	recipients, err := paymentReviewAlertRecipients(ctx, tx, cfg)
+	if err != nil {
+		return false, nil, err
+	}
+	outboxIDs := make([]int64, 0, len(recipients))
+	for _, recipient := range recipients {
 		outboxID, err := mailinfra.EnqueueReturningID(ctx, tx, fmt.Sprintf("payment-review:%d:%s:%s:%s", input.OrderID, input.Reason, paymentKey, recipient), recipient, "payment_review_alert", map[string]any{
 			"order_id": publicID, "reason": input.Reason, "reason_label": label, "order_status": input.StatusAtEvent,
 			"payment_reference": paymentKey, "amount": amountLabel, "url": cfg.AdminURL,
@@ -84,6 +88,21 @@ func recordPaymentReview(ctx context.Context, tx pgx.Tx, cfg *config.Config, inp
 		outboxIDs = append(outboxIDs, outboxID)
 	}
 	return true, outboxIDs, nil
+}
+
+// paymentReviewAlertRecipients returns PAYMENT_REVIEW_ALERT_EMAIL when it is set.
+// Otherwise every admin account is alerted, so a review never goes unnoticed for
+// lack of configuration. Users have no "disabled" flag: the admin role is what
+// grants access to the backoffice, so it is also what receives the alert.
+func paymentReviewAlertRecipients(ctx context.Context, tx pgx.Tx, cfg *config.Config) ([]string, error) {
+	if len(cfg.PaymentReviewAlertEmails) > 0 {
+		return cfg.PaymentReviewAlertEmails, nil
+	}
+	rows, err := tx.Query(ctx, "SELECT email FROM users WHERE role='admin' AND BTRIM(email) <> '' ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // duplicatePaymentEventState decides how to answer an event that was already
