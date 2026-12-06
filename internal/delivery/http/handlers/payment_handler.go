@@ -73,13 +73,13 @@ func PaymentWebhookHandler(db *database.DB, cfg *config.Config, logger *slog.Log
 		var currentStatus string
 		var orderTotal money.Cents
 		var customerEmail string
-		var existingPaymentID sql.NullInt64
+		var storedPayment paymentservice.Identity
 		var activePreferenceID sql.NullString
 		err = tx.QueryRow(
 			c,
-			"SELECT o.status, ROUND(o.total * 100)::BIGINT, o.payment_id, o.active_payment_preference_id, u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=$1 FOR UPDATE OF o",
+			"SELECT o.status, ROUND(o.total * 100)::BIGINT, COALESCE(o.payment_id, 0), COALESCE(o.payment_provider, ''), COALESCE(o.provider_payment_id, ''), o.active_payment_preference_id, u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=$1 FOR UPDATE OF o",
 			orderID,
-		).Scan(&currentStatus, &orderTotal, &existingPaymentID, &activePreferenceID, &customerEmail)
+		).Scan(&currentStatus, &orderTotal, &storedPayment.PaymentID, &storedPayment.Provider, &storedPayment.ProviderPaymentID, &activePreferenceID, &customerEmail)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				apperrors.JSON(c, http.StatusNotFound, apperrors.CodeNotFound, "order not found", nil)
@@ -93,11 +93,8 @@ func PaymentWebhookHandler(db *database.DB, cfg *config.Config, logger *slog.Log
 		if input.Amount != nil {
 			amountValue = *input.Amount
 		}
-		identity := fmt.Sprintf("%d", input.PaymentID)
-		if input.PaymentProvider != "" {
-			identity = input.PaymentProvider + ":" + input.ProviderPaymentID
-		}
-		eventKey := fmt.Sprintf("%s:%d:%s", identity, orderID, newStatus)
+		incomingPayment := paymentservice.Identity{PaymentID: input.PaymentID, Provider: input.PaymentProvider, ProviderPaymentID: input.ProviderPaymentID}
+		eventKey := fmt.Sprintf("%s:%d:%s", incomingPayment.Key(), orderID, newStatus)
 		commandTag, err := tx.Exec(
 			c,
 			`INSERT INTO payment_webhook_events (event_key, payment_id, payment_provider, provider_payment_id, order_id, status, amount_cents)
@@ -115,68 +112,67 @@ func PaymentWebhookHandler(db *database.DB, cfg *config.Config, logger *slog.Log
 			internal("event_insert", err)
 			return
 		}
-		if commandTag.RowsAffected() == 0 {
+		// Every answer given once the event is durably recorded carries payment_status:
+		// the payments service retries until it sees the status it delivered.
+		respond := func(stage string, body gin.H) {
 			if err := tx.Commit(c); err != nil {
-				internal("duplicate_commit", err)
+				internal(stage, err)
 				return
 			}
-			c.JSON(http.StatusOK, gin.H{"status": currentStatus})
-			return
+			c.JSON(http.StatusOK, body)
+		}
+		// review parks an approved payment that cannot be applied: the event, an audit
+		// row, the review record and the operator alert commit together and the answer
+		// is terminal, so the charge is never lost in a retry loop.
+		review := func(reason string) {
+			created, outboxIDs, err := recordPaymentReview(c, tx, cfg, paymentReviewInput{OrderID: orderID, Reason: reason, Payment: incomingPayment, Amount: input.Amount, StatusAtEvent: currentStatus, EventKey: eventKey})
+			if err != nil {
+				internal("review_"+reason, err)
+				return
+			}
+			if err := tx.Commit(c); err != nil {
+				internal("review_commit", err)
+				return
+			}
+			if created {
+				for _, outboxID := range outboxIDs {
+					mailinfra.NotifyAfterCommit(c.Request.Context(), outboxID, notifiers...)
+				}
+				logger.Error(logging.EventPaymentWebhookReviewRequired, "reason", reason, "payment_id", input.PaymentID, "payment_provider", input.PaymentProvider, "provider_payment_id", input.ProviderPaymentID, "order_id", orderID, "public_id", utils.EncodeID(orderID), "order_status", currentStatus)
+			}
+			c.JSON(http.StatusOK, gin.H{"status": currentStatus, "payment_status": newStatus, "review": reason})
 		}
 
-		if currentStatus == "paid" {
-			logger.Info(logging.EventPaymentWebhookIgnoredPaid, "payment_id", input.PaymentID, "order_id", orderID)
-			if err := tx.Commit(c); err != nil {
-				internal("already_paid_commit", err)
+		if commandTag.RowsAffected() == 0 {
+			reprocess, reviewReason, err := duplicatePaymentEventState(c, tx, eventKey, orderID, incomingPayment.Key(), newStatus)
+			if err != nil {
+				internal("duplicate_lookup", err)
 				return
 			}
-			c.JSON(http.StatusOK, gin.H{"status": "paid"})
+			if !reprocess {
+				body := gin.H{"status": currentStatus, "payment_status": newStatus}
+				if reviewReason != "" {
+					body["review"] = reviewReason
+				}
+				respond("duplicate_commit", body)
+				return
+			}
+		}
+
+		if currentStatus == string(domain.OrderStatusPaid) {
+			if newStatus == "paid" && storedPayment.Known() && !storedPayment.SamePayment(incomingPayment) {
+				review(paymentservice.ReviewDuplicatePayment)
+				return
+			}
+			logger.Info(logging.EventPaymentWebhookIgnoredPaid, "payment_id", input.PaymentID, "order_id", orderID, "requested_status", newStatus)
+			respond("already_paid_commit", gin.H{"status": "paid", "payment_status": newStatus})
 			return
 		}
 
 		if newStatus != "paid" {
-			_, err = tx.Exec(
-				c,
-				`UPDATE orders
-					 SET payment_status=$1,
-					     payment_id=NULLIF($2::BIGINT, 0::BIGINT),
-					     payment_provider=NULLIF($3, ''),
-					     provider_payment_id=NULLIF($4, '')
-					 WHERE id=$5`,
-				newStatus,
-				input.PaymentID,
-				input.PaymentProvider,
-				input.ProviderPaymentID,
-				orderID,
-			)
+			outboxID, stage, err := recordNonPaidPaymentEvent(c, tx, cfg, orderID, incomingPayment, newStatus, currentStatus, customerEmail, eventKey)
 			if err != nil {
-				internal("nonpaid_order_update", err)
-				return
-			}
-			if _, err := tx.Exec(
-				c,
-				"UPDATE payment_webhook_events SET processed_at=NOW(), result=$1 WHERE event_key=$2",
-				newStatus,
-				eventKey,
-			); err != nil {
-				internal("nonpaid_event_mark", err)
-				return
-			}
-			outboxID, err := enqueuePaymentStatusEmail(c, tx, cfg, orderID, input.PaymentID, customerEmail, newStatus)
-			if err != nil {
-				internal("nonpaid_email_enqueue", err)
-				return
-			}
-			if _, err := tx.Exec(
-				c,
-				"INSERT INTO audit_logs (actor_email, action, entity_type, entity_id, metadata) VALUES ($1, $2, $3, $4, $5)",
-				"payments-service",
-				"payment_webhook_recorded",
-				"order",
-				orderID,
-				fmt.Sprintf(`{"payment_id":%d,"payment_status":%q,"order_status":%q}`, input.PaymentID, newStatus, currentStatus),
-			); err != nil {
-				internal("nonpaid_audit_insert", err)
+				internal(stage, err)
 				return
 			}
 			if err := tx.Commit(c); err != nil {
@@ -194,11 +190,7 @@ func PaymentWebhookHandler(db *database.DB, cfg *config.Config, logger *slog.Log
 		recoveringPaidOrder := paymentservice.CanRecoverPaidOrder(domain.OrderStatus(currentStatus), activePreferenceID.Valid && activePreferenceID.String != "")
 		if !domain.CanTransitionOrder(domain.OrderStatus(currentStatus), domain.OrderStatusPaid) && !recoveringPaidOrder {
 			logger.Info(logging.EventPaymentWebhookIgnoredTransition, "payment_id", input.PaymentID, "order_id", orderID, "current_status", currentStatus, "requested_status", newStatus)
-			if err := tx.Commit(c); err != nil {
-				internal("invalid_transition_commit", err)
-				return
-			}
-			c.JSON(http.StatusOK, gin.H{"status": currentStatus})
+			review(paymentservice.ReviewPaidOnCancelledOrder)
 			return
 		}
 
@@ -208,29 +200,20 @@ func PaymentWebhookHandler(db *database.DB, cfg *config.Config, logger *slog.Log
 			} else {
 				logger.Warn(logging.EventPaymentWebhookAmountRejected, "payment_id", input.PaymentID, "order_id", orderID, "expected_cents", int64(orderTotal), "received_amount", *input.Amount, "reason", "amount_mismatch")
 			}
-			if _, err := tx.Exec(c, "UPDATE payment_webhook_events SET processed_at=NOW(), result=$1 WHERE event_key=$2", "ignored_amount_mismatch", eventKey); err != nil {
-				internal("amount_mismatch_mark", err)
-				return
-			}
-			if err := tx.Commit(c); err != nil {
-				internal("amount_mismatch_commit", err)
-				return
-			}
-			c.JSON(http.StatusOK, gin.H{"status": "ignored", "reason": "amount_mismatch"})
+			review(paymentservice.ReviewAmountMismatch)
 			return
 		}
 
 		if recoveringPaidOrder {
-			if err := postgresrepo.ReserveOrderStock(c, tx, orderID); err != nil {
+			// The savepoint undoes a partial reservation without losing the event row.
+			if err := reserveOrderStockInSavepoint(c, tx, orderID); errors.Is(err, postgresrepo.ErrInsufficientStock) {
 				logger.Error(logging.EventPaymentWebhookStockFailed, "payment_id", input.PaymentID, "order_id", orderID, "error", err)
-				c.JSON(http.StatusConflict, gin.H{"status": currentStatus, "reason": "stock_unavailable"})
+				review(paymentservice.ReviewPaidStockUnavailable)
+				return
+			} else if err != nil {
+				internal("stock_recovery", err)
 				return
 			}
-		}
-
-		if existingPaymentID.Valid && existingPaymentID.Int64 != input.PaymentID && currentStatus == string(domain.OrderStatusPaid) {
-			apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, "order already has a different payment", nil)
-			return
 		}
 
 		_, err = tx.Exec(
@@ -294,6 +277,6 @@ func PaymentWebhookHandler(db *database.DB, cfg *config.Config, logger *slog.Log
 
 		logger.Info(logging.EventPaymentWebhookApplied, "payment_id", input.PaymentID, "order_id", orderID, "public_id", utils.EncodeID(orderID), "status", newStatus)
 
-		c.JSON(http.StatusOK, gin.H{"status": newStatus})
+		c.JSON(http.StatusOK, gin.H{"status": newStatus, "payment_status": newStatus})
 	}
 }

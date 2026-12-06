@@ -17,7 +17,7 @@ func TestRenderEscapesPayload(t *testing.T) {
 }
 
 func TestAllAutomaticEmailsUseStorefrontBrand(t *testing.T) {
-	templates := []string{"verify_email", "password_reset", "order_created", "payment_status", "shipment_status", "newsletter_unsubscribe", "withdrawal_ack", "withdrawal_update"}
+	templates := []string{"verify_email", "password_reset", "order_created", "payment_status", "shipment_status", "newsletter_unsubscribe", "withdrawal_ack", "withdrawal_update", "payment_review_alert"}
 	for _, name := range templates {
 		t.Run(name, func(t *testing.T) {
 			_, body, err := Render(name, json.RawMessage(`{"order_id":"SEL-123","url":"https://selectosport.com/","status_label":"pendiente"}`))
@@ -111,5 +111,15 @@ func TestWithdrawalEmailsProvideReceiptAndEscapeCustomerData(t *testing.T) {
 	}
 	if !strings.Contains(update, "SEL-123") || !strings.Contains(update, "en revisión") {
 		t.Fatal("withdrawal status email must identify the request and its current state")
+	}
+}
+
+func TestPaymentReviewAlertNamesOrderReasonAndPayment(t *testing.T) {
+	subject, body, err := Render("payment_review_alert", json.RawMessage(`{"order_id":"SEL-9","reason_label":"Pago aprobado sin stock <b>","order_status":"cancelled","payment_reference":"mercadopago:777","amount":"$ 100.00","url":"https://admin.example"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(subject, "SEL-9") || !strings.Contains(body, "mercadopago:777") || !strings.Contains(body, "$ 100.00") || !strings.Contains(body, "cancelled") || strings.Contains(body, "<b>") {
+		t.Fatalf("payment review alert is incomplete or unescaped: %s %s", subject, body)
 	}
 }

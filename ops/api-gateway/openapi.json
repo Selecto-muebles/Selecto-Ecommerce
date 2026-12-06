@@ -594,6 +594,14 @@
       "post": {"operationId":"AdminLogisticsBatchHandoff","parameters":[{"name":"id","in":"path","required":true,"type":"integer","format":"int64"}],"responses":{"200":{"description":"Envío manual a logística registrado"},"400":{"description":"Datos inválidos"},"404":{"description":"Tanda no encontrada"}}},
       "options": {"operationId":"CorsAdminLogisticsBatchHandoff","parameters":[{"name":"id","in":"path","required":true,"type":"integer","format":"int64"}],"responses":{"204":{"description":"Preflight CORS"}}}
     },
+    "/admin/payment-reviews": {
+      "get": {"operationId":"AdminPaymentReviews","responses":{"200":{"description":"Pagos que requieren revisión manual"}}},
+      "options": {"operationId":"CorsAdminPaymentReviews","responses":{"204":{"description":"Preflight CORS"}}}
+    },
+    "/admin/payment-reviews/{id}/resolve": {
+      "post": {"operationId":"AdminPaymentReviewResolve","parameters":[{"name":"id","in":"path","required":true,"type":"integer","format":"int64"}],"responses":{"200":{"description":"Revisión de pago resuelta"},"400":{"description":"Datos inválidos"},"404":{"description":"Revisión no encontrada"},"409":{"description":"La revisión ya estaba resuelta"}}},
+      "options": {"operationId":"CorsAdminPaymentReviewResolve","parameters":[{"name":"id","in":"path","required":true,"type":"integer","format":"int64"}],"responses":{"204":{"description":"Preflight CORS"}}}
+    },
     "/admin/orders/{id}": {
       "get": {
         "operationId": "AdminGetOrder",

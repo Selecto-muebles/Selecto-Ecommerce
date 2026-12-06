@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -117,7 +118,15 @@ func adminOrderDetail(ctx context.Context, db *database.DB, id int) (gin.H, erro
 	if err != nil {
 		return nil, err
 	}
-	return gin.H{"id": utils.EncodeID(id), "status": status, "payment_status": paymentStatus, "total": total, "created_at": createdAt, "expires_at": nullableTime(expiresAt), "paid_at": nullableTime(paidAt), "cancelled_at": nullableTime(cancelledAt), "payment_id": nullableInt(paymentID), "payment_provider": paymentProvider, "provider_payment_id": providerPaymentID, "active_payment_preference_id": preferenceID, "active_checkout_url": checkoutURL, "active_payment_environment": environment, "customer": gin.H{"id": utils.EncodeID(userID), "email": email, "first_name": firstName, "last_name": lastName, "dni": dni, "street_address": streetAddress, "street_number": streetNumber, "postal_code": postalCode, "province": province, "locality": locality, "phone_number": phone}, "shipping_address": shippingAddress, "shipment": shipment, "items": items, "audit_logs": audit}, nil
+	paymentReviews, err := queryPaymentReviews(ctx, db.Pool, "WHERE r.order_id=$1 ORDER BY r.created_at DESC, r.id DESC", id)
+	if err != nil {
+		return nil, err
+	}
+	needsPaymentReview := false
+	for _, review := range paymentReviews {
+		needsPaymentReview = needsPaymentReview || review.Status == "open"
+	}
+	return gin.H{"id": utils.EncodeID(id), "status": status, "payment_status": paymentStatus, "total": total, "created_at": createdAt, "expires_at": nullableTime(expiresAt), "paid_at": nullableTime(paidAt), "cancelled_at": nullableTime(cancelledAt), "payment_id": nullableInt(paymentID), "payment_provider": paymentProvider, "provider_payment_id": providerPaymentID, "active_payment_preference_id": preferenceID, "active_checkout_url": checkoutURL, "active_payment_environment": environment, "customer": gin.H{"id": utils.EncodeID(userID), "email": email, "first_name": firstName, "last_name": lastName, "dni": dni, "street_address": streetAddress, "street_number": streetNumber, "postal_code": postalCode, "province": province, "locality": locality, "phone_number": phone}, "shipping_address": shippingAddress, "shipment": shipment, "items": items, "audit_logs": audit, "payment_reviews": paymentReviews, "needs_payment_review": needsPaymentReview}, nil
 }
 
 func adminOrderItems(ctx context.Context, db *database.DB, orderID int) ([]gin.H, error) {
@@ -154,6 +163,16 @@ func AdminCancelOrderHandler(db *database.DB, logger *slog.Logger) gin.HandlerFu
 		if !ok {
 			return
 		}
+		// The body is optional; "force" confirms cancelling an order whose payment was already initiated.
+		var input struct {
+			Force bool `json:"force"`
+		}
+		if c.Request.Body != nil && c.Request.ContentLength != 0 {
+			if err := c.ShouldBindJSON(&input); err != nil && !errors.Is(err, io.EOF) {
+				apperrors.BadRequest(c, "invalid payload")
+				return
+			}
+		}
 		tx, err := db.Pool.Begin(c)
 		if err != nil {
 			logger.Error(logging.EventAdminOrderCancellationFailed, "stage", "begin_transaction", "order_id", id, "error", err)
@@ -161,8 +180,8 @@ func AdminCancelOrderHandler(db *database.DB, logger *slog.Logger) gin.HandlerFu
 			return
 		}
 		defer tx.Rollback(c)
-		var status string
-		if err := tx.QueryRow(c, "SELECT status FROM orders WHERE id=$1 FOR UPDATE", id).Scan(&status); err != nil {
+		var status, activePreference string
+		if err := tx.QueryRow(c, "SELECT status, COALESCE(active_payment_preference_id, '') FROM orders WHERE id=$1 FOR UPDATE", id).Scan(&status, &activePreference); err != nil {
 			if !errors.Is(err, pgx.ErrNoRows) {
 				logger.Error(logging.EventAdminOrderCancellationFailed, "stage", "lock_order", "order_id", id, "error", err)
 			}
@@ -171,6 +190,12 @@ func AdminCancelOrderHandler(db *database.DB, logger *slog.Logger) gin.HandlerFu
 		}
 		if domain.OrderStatus(status) != domain.OrderStatusPending {
 			apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, "only pending orders can be cancelled", gin.H{"status": status})
+			return
+		}
+		if activePreference != "" && !input.Force {
+			// The customer may be paying right now: a payment approved after the cancellation
+			// would find the stock released. The operator must confirm explicitly.
+			apperrors.JSON(c, http.StatusConflict, apperrors.CodePaymentInProgress, "payment was already initiated for this order; resend with force=true to cancel it anyway", gin.H{"status": status, "payment_initiated": true, "force_required": true})
 			return
 		}
 		if err := postgresrepo.RestoreOrderStock(c, tx, id); err != nil {
@@ -183,7 +208,12 @@ func AdminCancelOrderHandler(db *database.DB, logger *slog.Logger) gin.HandlerFu
 			apperrors.Internal(c)
 			return
 		}
-		if err := writeAuditTx(c, tx, adminActor(c), "order_cancelled", "order", id, gin.H{"previous_status": status}); err != nil {
+		auditMetadata := gin.H{"previous_status": status}
+		if activePreference != "" {
+			auditMetadata["forced"] = true
+			auditMetadata["active_payment_preference_id"] = activePreference
+		}
+		if err := writeAuditTx(c, tx, adminActor(c), "order_cancelled", "order", id, auditMetadata); err != nil {
 			logger.Error(logging.EventAdminOrderCancellationFailed, "stage", "write_audit", "order_id", id, "error", err)
 			apperrors.Internal(c)
 			return
@@ -193,7 +223,7 @@ func AdminCancelOrderHandler(db *database.DB, logger *slog.Logger) gin.HandlerFu
 			apperrors.Internal(c)
 			return
 		}
-		logger.Info(logging.EventAdminOrderCancellationCompleted, "order_id", id)
+		logger.Info(logging.EventAdminOrderCancellationCompleted, "order_id", id, "forced", activePreference != "")
 		order, err := adminOrderDetail(c, db, id)
 		if err != nil {
 			logger.Error(logging.EventAdminOrderCancellationFailed, "stage", "load_response", "order_id", id, "error", err)

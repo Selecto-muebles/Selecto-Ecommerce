@@ -54,6 +54,14 @@ func TestValidateRejectsUnsafePoolAndWorkerLimits(t *testing.T) {
 	if err := base.Validate(); err != nil {
 		t.Fatalf("safe config validation error = %v", err)
 	}
+	base.PaymentReviewAlertEmails = []string{"ventas@tienda.example", "no-es-un-email"}
+	if err := base.Validate(); err == nil {
+		t.Fatal("invalid PAYMENT_REVIEW_ALERT_EMAIL validation error = nil")
+	}
+	base.PaymentReviewAlertEmails = []string{"ventas@tienda.example", "ops@tienda.example"}
+	if err := base.Validate(); err != nil {
+		t.Fatalf("valid PAYMENT_REVIEW_ALERT_EMAIL validation error = %v", err)
+	}
 	base.DatabaseMinConns = 11
 	if err := base.Validate(); err == nil {
 		t.Fatal("unsafe pool validation error = nil")

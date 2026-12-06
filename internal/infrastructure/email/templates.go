@@ -79,6 +79,12 @@ func Render(template string, raw json.RawMessage) (string, string, error) {
 	case "withdrawal_update":
 		content := `<h2>Actualización de tu solicitud</h2><p>La gestión de tu solicitud <strong>` + value("public_code") + `</strong> figura ` + value("status_label") + `.</p><p>Conservá el código como referencia para cualquier consulta.</p>`
 		return "Actualización de solicitud de arrepentimiento Selecto", wrapper(content), nil
+	case "payment_review_alert":
+		// Internal alert for store operators; never sent to customers.
+		content := `<h2>Pago para revisar</h2><p>Recibimos un pago aprobado que no se pudo aplicar a la orden <strong>` + value("order_id") + `</strong>. El cliente puede estar cobrado sin compra confirmada.</p>` +
+			`<p><strong>Motivo:</strong> ` + value("reason_label") + `<br><strong>Estado de la orden:</strong> ` + value("order_status") + `<br><strong>Pago:</strong> ` + value("payment_reference") + `<br><strong>Monto informado:</strong> ` + value("amount") + `</p>` +
+			`<p>Revisá el caso en el backoffice y resolvelo (confirmar la venta o devolver el dinero). La orden no cambió de estado ni se descontó stock.</p>`
+		return "Pago para revisar · orden " + value("order_id"), wrapper(content + button("Abrir backoffice", value("url"))), nil
 	default:
 		return "", "", fmt.Errorf("unknown email template %q", template)
 	}
