@@ -98,6 +98,19 @@ func TestInternalWebhookAuthRejectsExpiredAndFutureTimestamps(t *testing.T) {
 	}
 }
 
+func TestInternalWebhookAuthFailsClosedWithoutSecret(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST("/payments/webhook", middleware.InternalWebhookAuth("", time.Minute), func(c *gin.Context) {
+		c.Status(http.StatusNoContent)
+	})
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/payments/webhook", bytes.NewReader([]byte(`{"order_id":"X","status":"paid"}`))))
+	if resp.Code != http.StatusServiceUnavailable {
+		t.Fatalf("webhook without configured secret = %d, want 503", resp.Code)
+	}
+}
+
 type authRequest struct {
 	setHeaders func(req *http.Request, secret string, timestamp string, body []byte)
 }

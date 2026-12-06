@@ -94,6 +94,10 @@
       "get": {"operationId":"PublicShippingQuote","parameters":[{"name":"postal_code","in":"query","required":true,"type":"string"}],"responses":{"200":{"description":"Costo de envío para el código postal"},"400":{"description":"Código postal inválido (invalid_input)"}}},
       "options": {"operationId":"CorsPublicShippingQuote","responses":{"204":{"description":"Preflight"}}}
     },
+    "/admin/auth/logout": {
+      "post": {"operationId":"AdminLogout","responses":{"204":{"description":"Sesiones del admin revocadas en el servidor"},"401":{"description":"Token ausente, vencido o ya revocado"}}},
+      "options": {"operationId":"CorsAdminLogout","responses":{"204":{"description":"Preflight"}}}
+    },
     "/admin/store-settings": {
       "get": {"operationId":"AdminGetStoreSettings","responses":{"200":{"description":"Configuración de tienda"}}},
       "put": {"operationId":"AdminReplaceStoreSettings","responses":{"200":{"description":"Configuración reemplazada y auditada"},"400":{"description":"Datos inválidos (invalid_input)"}}},

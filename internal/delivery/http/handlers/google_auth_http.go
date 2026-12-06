@@ -197,7 +197,7 @@ func respondWithSession(c *gin.Context, db *database.DB, cfg *config.Config, log
 		apperrors.Internal(c)
 		return
 	}
-	token, err := utils.GenerateTokenWithVersion(email, role, sessionVersion, cfg.JWTSecret, cfg.JWTTTL)
+	token, err := utils.GenerateTokenWithVersion(email, role, sessionVersion, cfg.JWTSecret, cfg.TokenTTL(role))
 	if err != nil {
 		apperrors.Internal(c)
 		return

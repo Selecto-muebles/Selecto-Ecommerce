@@ -34,7 +34,10 @@ const (
 func InternalWebhookAuth(secret string, maxSkew time.Duration) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if secret == "" {
-			c.Next()
+			// Fail closed: without a shared secret nobody can be authenticated,
+			// and an open payment webhook would let anyone mark orders as paid.
+			apperrors.JSON(c, http.StatusServiceUnavailable, apperrors.CodeServiceUnavailable, "internal webhook authentication is not configured", nil)
+			c.Abort()
 			return
 		}
 

@@ -245,7 +245,7 @@ func LoginHandler(db *database.DB, cfg *config.Config, logger *slog.Logger) gin.
 			return
 		}
 
-		token, err := utils.GenerateTokenWithVersion(input.Email, role, sessionVersion, cfg.JWTSecret, cfg.JWTTTL)
+		token, err := utils.GenerateTokenWithVersion(input.Email, role, sessionVersion, cfg.JWTSecret, cfg.TokenTTL(role))
 		if err != nil {
 			apperrors.Internal(c)
 			return

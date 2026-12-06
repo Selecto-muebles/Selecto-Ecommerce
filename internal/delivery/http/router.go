@@ -116,6 +116,7 @@ func SetupRouter(
 	admin.Use(middleware.RequireAdmin(db, logger))
 
 	admin.GET("/admin/me", handlers.GetAdminMeHandler(db))
+	admin.POST("/admin/auth/logout", handlers.AdminLogoutHandler(db))
 	admin.GET("/admin/legal/terms", handlers.AdminLegalTermsHandler(db))
 	admin.GET("/admin/legal/terms/editor", handlers.AdminLegalEditorHandler(db))
 	admin.PATCH("/admin/legal/terms/draft/:index", handlers.AdminLegalArticleSaveHandler(db))

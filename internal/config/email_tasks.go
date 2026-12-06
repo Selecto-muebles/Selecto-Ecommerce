@@ -9,6 +9,9 @@ import (
 )
 
 func (c *Config) ValidateEmailTaskWorker() error {
+	if err := c.validateRuntime(); err != nil {
+		return err
+	}
 	if err := c.validateDatabase(); err != nil {
 		return err
 	}
