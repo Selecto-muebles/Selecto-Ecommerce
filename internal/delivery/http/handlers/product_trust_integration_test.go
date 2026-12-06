@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,6 +99,24 @@ func TestPaidBuyerReviewPublishesImmediately(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, "SELECT pinned FROM product_reviews WHERE id=$1", reviewID).Scan(&pinned); err != nil || pinned {
 		t.Fatalf("new review pinned=%t err=%v, want unpinned", pinned, err)
+	}
+
+	// A review a moderator put back to pending stays held when its author edits it.
+	if _, err := pool.Exec(ctx, "UPDATE product_reviews SET status='pending', moderation_note='revisar' WHERE id=$1", reviewID); err != nil {
+		t.Fatal(err)
+	}
+	resubmit := httptest.NewRecorder()
+	c, _ = gin.CreateTestContext(resubmit)
+	c.Set("email", email)
+	c.Request = httptest.NewRequest(http.MethodPost, "/products/"+productPublicID+"/reviews", bytes.NewBufferString(`{"rating":4,"title":"Editada","comment":"Sigue siendo muy firme."}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "id", Value: productPublicID}}
+	SubmitProductReviewHandler(&database.DB{Pool: pool})(c)
+	if resubmit.Code != http.StatusCreated || !strings.Contains(resubmit.Body.String(), `"status":"pending"`) {
+		t.Fatalf("resubmitted pending review = %d %s, want it to stay pending", resubmit.Code, resubmit.Body.String())
+	}
+	if total := listPublishedReviews(t, pool, productPublicID); total != 0 {
+		t.Fatalf("pending review was republished by its author: total=%d", total)
 	}
 }
 

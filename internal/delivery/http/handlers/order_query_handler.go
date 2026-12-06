@@ -42,44 +42,67 @@ func GetOrderHandler(db *database.DB) gin.HandlerFunc {
 	}
 }
 
+// maxMyOrdersPage bounds one /my-orders answer; older orders are reached with
+// ?offset=. The answer stays a plain array, newest first.
+const maxMyOrdersPage = 100
+
 func GetMyOrdersHandler(db *database.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		emailValue, _ := c.Get("email")
 		email := fmt.Sprint(emailValue)
+		limit := min(max(intQuery(c, "limit", maxMyOrdersPage), 1), maxMyOrdersPage)
+		offset := max(intQuery(c, "offset", 0), 0)
 
-		rows, err := db.Pool.Query(
+		// One connection for the whole request: the order list is read and closed
+		// before loading each shipment, so concurrent requests cannot drain the pool.
+		conn, err := db.Pool.Acquire(c)
+		if err != nil {
+			apperrors.Internal(c)
+			return
+		}
+		defer conn.Release()
+		rows, err := conn.Query(
 			c,
 			`SELECT o.id, o.user_id, o.status, COALESCE(o.payment_status,''), o.total, o.shipping_fee, o.created_at
 			 FROM orders o
 			 JOIN users u ON u.id = o.user_id
 			 WHERE u.email = $1
-			 ORDER BY o.created_at DESC`,
-			email,
+			 ORDER BY o.created_at DESC, o.id DESC
+			 LIMIT $2 OFFSET $3`,
+			email, limit, offset,
 		)
 		if err != nil {
 			apperrors.Internal(c)
 			return
 		}
-		defer rows.Close()
-
 		orders := make([]OrderResponse, 0)
+		orderIDs := make([]int, 0)
 		for rows.Next() {
 			var orderID int
 			var order OrderResponse
 			if err := rows.Scan(&orderID, &order.UserID, &order.Status, &order.PaymentStatus, &order.Total, &order.ShippingFee, &order.CreatedAt); err != nil {
+				rows.Close()
 				apperrors.Internal(c)
 				return
 			}
 			order.ID = utils.EncodeID(orderID)
 			order.Subtotal = orderSubtotal(order.Total, order.ShippingFee)
-			address, shipment, err := loadOrderShipping(c, db.Pool, orderID)
+			orders = append(orders, order)
+			orderIDs = append(orderIDs, orderID)
+		}
+		rows.Close()
+		if rows.Err() != nil {
+			apperrors.Internal(c)
+			return
+		}
+		for index, orderID := range orderIDs {
+			address, shipment, err := loadOrderShipping(c, conn, orderID)
 			if err != nil {
 				apperrors.Internal(c)
 				return
 			}
-			order.ShippingAddress = address
-			order.Shipment = shipment
-			orders = append(orders, order)
+			orders[index].ShippingAddress = address
+			orders[index].Shipment = shipment
 		}
 
 		c.JSON(http.StatusOK, orders)
@@ -115,10 +138,10 @@ func fetchOrder(c *gin.Context, db *database.DB, orderID int, email string, allo
 
 	rows, err := db.Pool.Query(
 		c,
-		`SELECT oi.id, oi.product_id, p.name, oi.quantity, oi.price,
+		`SELECT oi.id, oi.product_id, COALESCE(NULLIF(oi.product_name_snapshot, ''), p.name, 'Producto'), oi.quantity, oi.price,
 			COALESCE(oi.original_unit_price, oi.price), oi.discount_percent, oi.selected_options
 		 FROM order_items oi
-		 JOIN products p ON p.id = oi.product_id
+		 LEFT JOIN products p ON p.id = oi.product_id
 		 WHERE oi.order_id=$1
 		 ORDER BY oi.id`,
 		orderID,

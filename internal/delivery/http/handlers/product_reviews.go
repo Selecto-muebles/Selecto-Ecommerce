@@ -131,11 +131,17 @@ func SubmitProductReviewHandler(db *database.DB) gin.HandlerFunc {
 			return
 		}
 		var reviewID int
+		var status string
+		// A review held for moderation (pending) stays held when its author edits
+		// it: only a moderator can publish it again.
 		err = tx.QueryRow(c, `INSERT INTO product_reviews(product_id,user_id,order_id,rating,title,comment,status,pinned)
 			VALUES($1,$2,$3,$4,$5,$6,'published',FALSE) ON CONFLICT(user_id,product_id) DO UPDATE SET
 			order_id=EXCLUDED.order_id,rating=EXCLUDED.rating,title=EXCLUDED.title,comment=EXCLUDED.comment,
-			status='published',pinned=FALSE,moderated_by=NULL,moderated_at=NULL,moderation_note='',updated_at=NOW()
-			WHERE product_reviews.status <> 'rejected' RETURNING id`, productID, userID, orderID, input.Rating, input.Title, input.Comment).Scan(&reviewID)
+			status=CASE WHEN product_reviews.status='pending' THEN 'pending' ELSE 'published' END,pinned=FALSE,
+			moderated_by=CASE WHEN product_reviews.status='pending' THEN product_reviews.moderated_by END,
+			moderated_at=CASE WHEN product_reviews.status='pending' THEN product_reviews.moderated_at END,
+			moderation_note=CASE WHEN product_reviews.status='pending' THEN product_reviews.moderation_note ELSE '' END,updated_at=NOW()
+			WHERE product_reviews.status <> 'rejected' RETURNING id,status`, productID, userID, orderID, input.Rating, input.Title, input.Comment).Scan(&reviewID, &status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			apperrors.JSON(c, http.StatusConflict, apperrors.CodeReviewRemoved, "Esta reseña fue retirada por moderación y no se puede volver a publicar desde acá. Contactanos si necesitás revisarla.", nil)
 			return
@@ -152,7 +158,7 @@ func SubmitProductReviewHandler(db *database.DB) gin.HandlerFunc {
 			apperrors.Internal(c)
 			return
 		}
-		c.JSON(http.StatusCreated, gin.H{"id": utils.EncodeID(reviewID), "status": "published"})
+		c.JSON(http.StatusCreated, gin.H{"id": utils.EncodeID(reviewID), "status": status})
 	}
 }
 
