@@ -239,8 +239,7 @@ func AdminAdjustProductStockHandler(db *database.DB, logger *slog.Logger) gin.Ha
 			handleAdminLookupErr(c, err, "product not found")
 			return
 		}
-		after := before
-		reserved := 0
+		var after, reserved int
 		if strings.TrimSpace(input.Mode) == "set" {
 			if input.Quantity == nil || *input.Quantity < 0 {
 				apperrors.BadRequest(c, "quantity must be valid")
