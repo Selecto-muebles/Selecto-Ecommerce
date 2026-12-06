@@ -59,6 +59,7 @@ func SetupRouter(
 	r.GET("/legal/terms", handlers.PublicTermsHandler(db))
 	r.POST("/consumer/withdrawals", handlers.PublicWithdrawalHandler(db, cfg, notifiers...))
 	r.GET("/seo/head", handlers.SEOHeadHandler(db, cfg))
+	r.GET("/seo/product-exists/:id", handlers.SEOProductExistsHandler(db))
 	r.GET("/sitemap.xml", handlers.SitemapHandler(db, cfg))
 	r.POST("/login", handlers.LoginHandler(db, cfg, logger))
 	r.POST("/auth/email/verify", handlers.VerifyEmailHandler(db))

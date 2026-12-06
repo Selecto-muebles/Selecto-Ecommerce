@@ -35,6 +35,17 @@ func DecodeID(value string) (int, error) {
 		return id, nil
 	}
 
+	return DecodePublicID(value)
+}
+
+// DecodePublicID accepts only the encoded form produced by EncodeID, never a
+// sequential decimal ID, so public endpoints cannot be enumerated by counting.
+// An encoded value made only of digits is still decoded as base 36.
+func DecodePublicID(value string) (int, error) {
+	value = strings.TrimSpace(value)
+	if value == "" || len(value) > 13 {
+		return 0, errors.New("invalid id")
+	}
 	encoded, err := strconv.ParseUint(strings.ToUpper(value), 36, 64)
 	if err != nil {
 		return 0, errors.New("invalid id")

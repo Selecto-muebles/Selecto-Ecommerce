@@ -78,6 +78,10 @@
       "get": {"operationId":"PublicSEOHead","produces":["text/html"],"parameters":[{"name":"path","in":"query","type":"string"}],"responses":{"200":{"description":"Escaped public metadata fragment"}}},
       "options":{"operationId":"CorsPublicSEOHead","responses":{"204":{"description":"Preflight"}}}
     },
+    "/seo/product-exists/{id}": {
+      "get": {"operationId":"PublicSEOProductExists","parameters":[{"name":"id","in":"path","required":true,"type":"string"}],"responses":{"204":{"description":"El producto existe y está publicado"},"403":{"description":"El producto no existe o no está publicado (señal para auth_request de nginx)"}}},
+      "options":{"operationId":"CorsPublicSEOProductExists","parameters":[{"name":"id","in":"path","required":true,"type":"string"}],"responses":{"204":{"description":"Preflight"}}}
+    },
     "/sitemap.xml": {
       "get":{"operationId":"PublicSitemap","produces":["application/xml"],"responses":{"200":{"description":"Dynamic commercial sitemap"}}},
       "options":{"operationId":"CorsPublicSitemap","responses":{"204":{"description":"Preflight"}}}
