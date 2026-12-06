@@ -24,7 +24,7 @@ func ListCarouselHandler(store editorial.Store, public bool) gin.HandlerFunc {
 			carouselError(c, err)
 			return
 		}
-		c.Header("Cache-Control", "no-store")
+		c.Header("Cache-Control", catalogCacheControl(public))
 		c.JSON(http.StatusOK, gin.H{"items": items, "carousel_media": true})
 	}
 }
@@ -141,6 +141,9 @@ func CarouselImageHandler(store editorial.Store, public bool) gin.HandlerFunc {
 				carouselError(c, err)
 				return
 			}
+			if public && c.Query("v") == strconv.Itoa(clip.Version) {
+				cache = immutableMediaCache
+			}
 			c.Header("Cache-Control", cache)
 			c.Header("Content-Type", "video/mp4")
 			c.Header("ETag", fmt.Sprintf(`"carousel-video-%d-%d"`, id, clip.Version))
@@ -167,7 +170,7 @@ func CarouselImageHandler(store editorial.Store, public bool) gin.HandlerFunc {
 			return
 		}
 		if public && c.Query("v") == strconv.Itoa(img.Version) {
-			cache = "public, max-age=86400, immutable"
+			cache = immutableMediaCache
 		}
 		c.Header("Cache-Control", cache)
 		c.Header("Content-Type", img.MIME)

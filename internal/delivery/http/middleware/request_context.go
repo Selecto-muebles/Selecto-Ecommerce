@@ -135,3 +135,11 @@ func NoCache(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.Status(http.StatusNoContent)
 }
+
+// PrivateResponses marks every answer of an authenticated route as not
+// storable, so a shared cache or CDN never keeps a session-dependent response.
+// Handlers may still tighten it, never relax it to public.
+func PrivateResponses(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Next()
+}

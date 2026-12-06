@@ -43,6 +43,7 @@ func GetProductsHandler(db *database.DB, logger *slog.Logger) gin.HandlerFunc {
 		}
 
 		logger.Debug(logging.EventProductCatalogListed, "products_count", len(products))
+		c.Header("Cache-Control", publicCatalogCache)
 		c.JSON(http.StatusOK, products)
 	}
 }

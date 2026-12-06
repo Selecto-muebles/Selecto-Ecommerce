@@ -42,7 +42,8 @@ func ProductImageHandler(db *database.DB) gin.HandlerFunc {
 			apperrors.Internal(c)
 			return
 		}
-		c.Header("Cache-Control", "public, max-age=86400, immutable")
+		// Uploaded media is never rewritten: a new photo or clip gets a new ID.
+		c.Header("Cache-Control", immutableMediaCache)
 		if mimeType == "video/mp4" {
 			serveProductVideo(c, db, id, size, created)
 			return

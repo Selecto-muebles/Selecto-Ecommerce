@@ -68,7 +68,7 @@ func TestCarouselMediaCacheVideoAndPublicationIsolation(t *testing.T) {
 	if w = get(path+"?w=960", map[string]string{"If-None-Match": w.Header().Get("ETag")}); w.Code != 304 || w.Body.Len() != 0 {
 		t.Fatalf("cache miss %d", w.Code)
 	}
-	if versioned := get(path+"?w=960&v=1", nil); versioned.Code != 200 || versioned.Header().Get("Cache-Control") != "public, max-age=86400, immutable" {
+	if versioned := get(path+"?w=960&v=1", nil); versioned.Code != 200 || versioned.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
 		t.Fatal("matching version should retain a browser-cacheable cover")
 	}
 	if stale := get(path+"?w=960&v=999", nil); stale.Header().Get("Cache-Control") != "public, max-age=60, must-revalidate" {

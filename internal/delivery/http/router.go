@@ -98,7 +98,7 @@ func SetupRouter(
 	r.GET("/payments/mercadopago/resultado", handlers.MarketplaceOAuthResult)
 
 	authorized := r.Group("/")
-	authorized.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	authorized.Use(middleware.PrivateResponses, middleware.AuthMiddleware(db, cfg.JWTSecret))
 
 	authorized.GET("/me", handlers.GetMeHandler(db))
 	authorized.PATCH("/me", handlers.UpdateMeHandler(db))

@@ -149,7 +149,7 @@ func TestAdminProductImageCRUDPersistsBinaryAndMetadata(t *testing.T) {
 	readContext.Params = gin.Params{{Key: "id", Value: utils.EncodeID(imageID)}}
 	readContext.Request = httptest.NewRequest(http.MethodGet, "/product-images/"+utils.EncodeID(imageID), nil)
 	ProductImageHandler(&database.DB{Pool: pool})(readContext)
-	if readRecorder.Code != http.StatusOK || readRecorder.Header().Get("Cache-Control") != "public, max-age=86400, immutable" || !bytes.Equal(readRecorder.Body.Bytes(), png) {
+	if readRecorder.Code != http.StatusOK || readRecorder.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || !bytes.Equal(readRecorder.Body.Bytes(), png) {
 		t.Fatalf("binary image response status/cache/content is invalid")
 	}
 
