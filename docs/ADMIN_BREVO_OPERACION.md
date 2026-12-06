@@ -3,7 +3,7 @@
 ## Alcance y límites
 
 Estos cambios pertenecen a `Selecto-muebles`: Ecommerce, Admin y Storefront.
-No reemplazan proyectos de la organización Destry, no alteran Mobbex y no crean
+No reemplazan proyectos de la organización Destry, no alteran Mercado Pago y no crean
 un CMS, otro servidor, una nueva base ni otra cola. Los merges son manuales.
 La migración 017 es aditiva; conserva usuarios, sesiones, productos y pedidos.
 

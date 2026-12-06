@@ -107,5 +107,5 @@ Fuentes oficiales:
 - [Configuración de uptime](https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.uptimeCheckConfigs).
 - [Políticas](https://docs.cloud.google.com/monitoring/alerts/policies-in-json).
 
-Este monitoreo no certifica compras completas, Mobbex productivo, recepción de
+Este monitoreo no certifica compras completas, Mercado Pago productivo, recepción de
 todos los correos, capacidad bajo stress ni restauración de backups.

@@ -45,7 +45,7 @@ No usa ni elimina los contenedores existentes del usuario.
 Ejercita registro mínimo, verificación por outbox local, login normal, stock y
 descuentos, idempotencia, callback firmado y duplicado, reseñas verificadas,
 permisos/IDOR y revocación de sesión. La pasarela es **simulada** en loopback:
-no certifica Mobbex ni cobra fondos. SMTP, Brevo y workers externos están apagados.
+no certifica Mercado Pago ni cobra fondos. SMTP, Brevo y workers externos están apagados.
 La carga está limitada a 500 lecturas con concurrencia 20, nunca a producción.
 
 Después de detener las escrituras, hace un `pg_dump` real y restaura en una
