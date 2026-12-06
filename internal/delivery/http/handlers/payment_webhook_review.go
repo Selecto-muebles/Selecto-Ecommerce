@@ -20,6 +20,7 @@ var paymentReviewReasonLabels = map[string]string{
 	paymentservice.ReviewPaidStockUnavailable: "Pago aprobado sobre una orden cancelada, sin stock para reactivarla",
 	paymentservice.ReviewAmountMismatch:       "El monto cobrado no coincide con el total de la orden",
 	paymentservice.ReviewPaidOnCancelledOrder: "Pago aprobado sobre una orden cancelada o rechazada",
+	paymentservice.ReviewShipmentCancelled:    "Envío cancelado de una orden pagada: devolver el dinero o resolver la entrega",
 }
 
 type paymentReviewInput struct {

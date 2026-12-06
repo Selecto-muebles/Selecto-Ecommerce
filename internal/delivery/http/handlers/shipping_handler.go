@@ -233,8 +233,17 @@ func AdminUpdateShipmentHandler(db *database.DB, cfg *config.Config, logger *slo
 			return
 		}
 
+		auditFields := gin.H{"shipment_id": shipmentID, "from": current.Status, "to": next.Status, "carrier": next.Carrier, "tracking_number": next.TrackingNumber}
+		if next.Status == string(domain.ShipmentStatusCancelled) && current.Status != next.Status {
+			restored, err := settleCancelledShipment(c, tx, orderID, domain.ShipmentStatus(current.Status))
+			if err != nil {
+				apperrors.Internal(c)
+				return
+			}
+			auditFields["stock_restored"], auditFields["refund_review_opened"] = restored, true
+		}
 		actor, _ := c.Get("email")
-		metadata, _ := json.Marshal(gin.H{"shipment_id": shipmentID, "from": current.Status, "to": next.Status, "carrier": next.Carrier, "tracking_number": next.TrackingNumber})
+		metadata, _ := json.Marshal(auditFields)
 		if _, err := tx.Exec(c, "INSERT INTO audit_logs (actor_email, action, entity_type, entity_id, metadata) VALUES ($1, $2, $3, $4, $5)", fmt.Sprint(actor), "shipment_updated", "order", orderID, metadata); err != nil {
 			apperrors.Internal(c)
 			return

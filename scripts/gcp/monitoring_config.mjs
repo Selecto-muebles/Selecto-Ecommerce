@@ -72,10 +72,10 @@ export function alertPolicies(checks, channel) {
     displayName: 'Error transaccional o del programador',
     conditionMatchedLog: { filter: `${project} AND (
       (resource.type="cloud_run_revision" AND resource.labels.service_name="destry-email-outbox-worker-staging" AND
-        jsonPayload.msg=("transactional_email_failed" OR "email_outbox_retry_failed" OR "email_outbox_batch_failed")) OR
+        jsonPayload.msg=("transactional_email_failed" OR "transactional_email_abandoned" OR "email_outbox_retry_failed" OR "email_outbox_batch_failed")) OR
       (resource.type="cloud_run_revision" AND resource.labels.service_name="destry-ecommerce-staging" AND jsonPayload.msg="email_task_enqueue_failed") OR
       (resource.type="cloud_run_job" AND ${only('resource.labels.job_name', jobs)} AND
-        jsonPayload.msg=("transactional_email_failed" OR "email_outbox_retry_failed" OR "email_outbox_batch_failed")) OR
+        jsonPayload.msg=("transactional_email_failed" OR "transactional_email_abandoned" OR "email_outbox_retry_failed" OR "email_outbox_batch_failed")) OR
       (resource.type="cloud_scheduler_job" AND ${only('resource.labels.job_id', jobs)} AND severity>=ERROR))` },
   }], channel, 'Revisar outbox y logs del evento. Un intento fallido puede recuperarse automáticamente; no implica entrega perdida definitiva. No incluir destinatarios ni tokens en avisos adicionales.');
   operational.alertStrategy.notificationRateLimit = { period: '1800s' };

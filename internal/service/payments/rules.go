@@ -38,10 +38,13 @@ func CanRecoverPaidOrder(status domain.OrderStatus, hasActivePreference bool) bo
 // Reasons why an approved payment is parked for manual review instead of being
 // applied to its order.
 const (
-	ReviewDuplicatePayment      = "duplicate_payment"
-	ReviewPaidStockUnavailable  = "paid_stock_unavailable"
-	ReviewAmountMismatch        = "amount_mismatch"
-	ReviewPaidOnCancelledOrder  = "paid_on_cancelled_order"
+	ReviewDuplicatePayment     = "duplicate_payment"
+	ReviewPaidStockUnavailable = "paid_stock_unavailable"
+	ReviewAmountMismatch       = "amount_mismatch"
+	ReviewPaidOnCancelledOrder = "paid_on_cancelled_order"
+	// ReviewShipmentCancelled flags a paid order whose delivery was cancelled:
+	// the customer must be refunded or the order delivered some other way.
+	ReviewShipmentCancelled     = "shipment_cancelled"
 	legacyProviderWithoutPrefix = "mercadopago"
 )
 
