@@ -3,6 +3,8 @@ package handlers
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"html"
 	"html/template"
 	"math"
 	"net/http"
@@ -20,6 +22,14 @@ const seoDescription = "Equipamiento para calistenia, entrenamiento funcional y 
 
 type seoHead struct {
 	Title, Description, Canonical, Image, Robots, Type, Price string
+	// PreloadSrcSet and PreloadSizes let the browser start downloading the first
+	// gallery photo while the storefront bundle loads. They must match the srcset
+	// and sizes of the gallery's first <img> exactly, or the photo downloads twice.
+	PreloadHref, PreloadSrcSet, PreloadSizes string
+	// PreloadLink is the rendered tag. html/template would treat imagesrcset as a
+	// URL and percent-encode its separators, so the tag is built with each value
+	// HTML-escaped; every value comes from the server (encoded ID and constants).
+	PreloadLink template.HTML
 	// NotFound marks a product URL that does not exist or is not published.
 	NotFound bool
 }
@@ -43,7 +53,8 @@ var seoHeadTemplate = template.Must(template.New("head").Parse(`<title>{{.Title}
 <meta name="twitter:title" content="{{.Title}} | Selecto">
 <meta name="twitter:description" content="{{.Description}}">
 <meta name="twitter:image" content="{{.Image}}">
-{{if .Price}}<meta property="product:price:amount" content="{{.Price}}"><meta property="product:price:currency" content="ARS">{{end}}
+{{if .PreloadLink}}{{.PreloadLink}}
+{{end}}{{if .Price}}<meta property="product:price:amount" content="{{.Price}}"><meta property="product:price:currency" content="ARS">{{end}}
 `))
 
 // Nginx includes this public fragment into the initial HTML. There are no
@@ -91,15 +102,16 @@ func resolveSEOHead(c *gin.Context, db *database.DB, page *url.URL, base string,
 			head.NotFound = true
 			return nil
 		}
-		var imageID int
+		var imageID, ownImageID int
 		// The product's own first photo; a variant without photos borrows the
 		// first photo of its family so shared links never fall back to the logo.
 		err = db.Pool.QueryRow(c, `SELECT p.name,COALESCE(p.description,''),p.price::text,COALESCE(
 		 (SELECT i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort_order,i.id LIMIT 1),
 		 (SELECT i.id FROM product_images i JOIN products f ON f.id=i.product_id
 		  WHERE p.family_id IS NOT NULL AND f.family_id=p.family_id AND f.active=TRUE AND f.archived_at IS NULL
-		  ORDER BY f.id,i.sort_order,i.id LIMIT 1),0)
-		 FROM products p WHERE p.id=$1 AND p.active=TRUE AND p.archived_at IS NULL`, id).Scan(&head.Title, &head.Description, &head.Price, &imageID)
+		  ORDER BY f.id,i.sort_order,i.id LIMIT 1),0),
+		 COALESCE((SELECT i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort_order,i.id LIMIT 1),0)
+		 FROM products p WHERE p.id=$1 AND p.active=TRUE AND p.archived_at IS NULL`, id).Scan(&head.Title, &head.Description, &head.Price, &imageID, &ownImageID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			head.Title = "Producto no disponible"
 			head.Description = seoDescription
@@ -117,6 +129,9 @@ func resolveSEOHead(c *gin.Context, db *database.DB, page *url.URL, base string,
 			// Absolute public URL of a 1280 px JPEG rendition: light enough for
 			// WhatsApp and social previews, served by the public image endpoint.
 			head.Image = base + "/api/product-images/" + utils.EncodeID(imageID) + "?w=1280"
+		}
+		if ownImageID > 0 {
+			setGalleryPreload(head, utils.EncodeID(ownImageID))
 		}
 		head.Description = seoSummary(head.Description)
 		return nil
@@ -203,4 +218,23 @@ func seoSummary(value string) string {
 		return string(runes[:167]) + "…"
 	}
 	return string(runes)
+}
+
+// galleryImageWidths and gallerySizes mirror PRODUCT_IMAGE_WIDTHS and
+// productImageSizes("gallery") in the storefront (src/features/catalog/services/productAssets.ts).
+var galleryImageWidths = []int{240, 640, 1280, 1920}
+
+const gallerySizes = "(max-width: 900px) and (min-resolution: 1.5dppx) calc((100vw - 32px) * 0.55), (max-width: 900px) calc(100vw - 32px), (max-width: 1440px) 52vw, 720px"
+
+func setGalleryPreload(head *seoHead, imageID string) {
+	base := "/api/product-images/" + url.PathEscape(imageID) + "?w="
+	candidates := make([]string, 0, len(galleryImageWidths))
+	for _, width := range galleryImageWidths {
+		candidates = append(candidates, fmt.Sprintf("%s%d %dw", base, width, width))
+	}
+	head.PreloadHref = base + "1280"
+	head.PreloadSrcSet = strings.Join(candidates, ", ")
+	head.PreloadSizes = gallerySizes
+	head.PreloadLink = template.HTML(`<link rel="preload" as="image" href="` + html.EscapeString(head.PreloadHref) +
+		`" imagesrcset="` + html.EscapeString(head.PreloadSrcSet) + `" imagesizes="` + html.EscapeString(head.PreloadSizes) + `" fetchpriority="high">`)
 }
