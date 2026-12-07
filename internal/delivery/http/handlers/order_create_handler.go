@@ -52,7 +52,10 @@ func CreateOrderHandler(db *database.DB, cfg *config.Config, logger *slog.Logger
 		if result.Replayed {
 			status = http.StatusOK
 		}
-		payload := gin.H{"order_id": utils.EncodeID(result.OrderID), "status": result.Status, "total": result.Total.Float64()}
+		payload := gin.H{
+			"order_id": utils.EncodeID(result.OrderID), "status": result.Status, "total": result.Total.Float64(),
+			"subtotal": result.Subtotal.Float64(), "shipping_fee": result.ShippingFee.Float64(),
+		}
 		if result.Replayed {
 			payload["replayed"] = true
 		}
@@ -83,6 +86,10 @@ func handleCreateOrderError(c *gin.Context, err error) {
 		apperrors.JSON(c, http.StatusBadRequest, apperrors.CodeInvalidInput, err.Error(), gin.H{"max_total_quantity": orderservice.MaxTotalQuantityPerOrder})
 	case errors.Is(err, orderservice.ErrUserNotFound):
 		apperrors.JSON(c, http.StatusUnauthorized, apperrors.CodeUnauthorized, err.Error(), nil)
+	case errors.Is(err, orderservice.ErrTooManyPendingOrders):
+		apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, err.Error(), gin.H{"max_pending_orders": orderservice.MaxPendingOrdersPerUser})
+	case errors.Is(err, orderservice.ErrPendingQuantityLimit):
+		apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, err.Error(), gin.H{"max_quantity": orderservice.MaxQuantityPerItem})
 	case errors.Is(err, orderservice.ErrIdempotencyConflict):
 		apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, err.Error(), nil)
 	case errors.Is(err, orderservice.ErrInvalidTermsVersion):

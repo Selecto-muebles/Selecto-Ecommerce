@@ -178,16 +178,26 @@ func (w *Worker) claimBatch(ctx context.Context, limit int) ([]queuedEmail, erro
 	return emails, nil
 }
 
+// Retries back off exponentially up to one hour; the tenth failure (about two
+// and a half hours of SMTP outage) gives up and logs an error for the alerts.
+const maxEmailAttempts = 10
+
 func (w *Worker) fail(ctx context.Context, id int64, sendErr error) {
-	if _, err := w.db.Pool.Exec(ctx, `
+	var status string
+	if err := w.db.Pool.QueryRow(ctx, `
 		UPDATE email_outbox
-		SET status=CASE WHEN attempts >= 5 THEN 'failed' ELSE 'pending' END,
-		    next_attempt_at=NOW() + make_interval(secs => LEAST(300, (POWER(2, attempts)::INTEGER * 5))),
+		SET status=CASE WHEN attempts >= $3 THEN 'failed' ELSE 'pending' END,
+		    next_attempt_at=NOW() + make_interval(secs => LEAST(3600, (POWER(2, LEAST(attempts, 20))::INTEGER * 5))),
 		    locked_at=NULL,
 		    last_error=LEFT($2, 1000),
 		    updated_at=NOW()
-		WHERE id=$1`, id, sendErr.Error()); err != nil {
+		WHERE id=$1
+		RETURNING status`, id, sendErr.Error(), maxEmailAttempts).Scan(&status); err != nil {
 		w.logger.Error("email_outbox_retry_failed", "email_id", id, "error", err)
+		return
+	}
+	if status == "failed" {
+		w.logger.Error("transactional_email_abandoned", "email_id", id, "attempts", maxEmailAttempts, "error", sendErr)
 		return
 	}
 	w.logger.Warn("transactional_email_failed", "email_id", id, "error", sendErr)

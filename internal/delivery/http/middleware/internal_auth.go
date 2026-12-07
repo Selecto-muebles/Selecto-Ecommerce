@@ -20,10 +20,6 @@ const (
 	serviceNameHeader        = "X-Service-Name"
 	serviceSignatureHeader   = "X-Service-Signature"
 	serviceTimestampHeader   = "X-Service-Timestamp"
-	legacySignatureHeader    = "X-Selecto-Signature"
-	legacyTimestampHeader    = "X-Selecto-Timestamp"
-	destrySignatureHeader    = "X-Destry-Signature"
-	destryTimestampHeader    = "X-Destry-Timestamp"
 	idempotencyKeyHeader     = "Idempotency-Key"
 	internalSignatureContext = "internal_signature"
 	internalTimestampContext = "internal_timestamp"
@@ -34,7 +30,10 @@ const (
 func InternalWebhookAuth(secret string, maxSkew time.Duration) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if secret == "" {
-			c.Next()
+			// Fail closed: without a shared secret nobody can be authenticated,
+			// and an open payment webhook would let anyone mark orders as paid.
+			apperrors.JSON(c, http.StatusServiceUnavailable, apperrors.CodeServiceUnavailable, "internal webhook authentication is not configured", nil)
+			c.Abort()
 			return
 		}
 
@@ -91,16 +90,10 @@ type internalAuthHeaders struct {
 }
 
 func normalizedInternalAuthHeaders(c *gin.Context) internalAuthHeaders {
+	// Payments is the only caller and signs with X-Service-*; the X-Selecto-* and
+	// X-Destry-* aliases of the cutover are no longer accepted.
 	timestamp := c.GetHeader(serviceTimestampHeader)
 	signature := c.GetHeader(serviceSignatureHeader)
-	if timestamp == "" || signature == "" {
-		timestamp = c.GetHeader(legacyTimestampHeader)
-		signature = c.GetHeader(legacySignatureHeader)
-	}
-	if timestamp == "" || signature == "" {
-		timestamp = c.GetHeader(destryTimestampHeader)
-		signature = c.GetHeader(destrySignatureHeader)
-	}
 
 	return internalAuthHeaders{
 		timestamp:      timestamp,

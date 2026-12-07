@@ -72,8 +72,8 @@ La ausencia de eventos de error tampoco certifica una entrega correcta.
 5. Investigar y confirmar la recepción real de las alertas operativas.
 6. Autorizar presupuesto e instancia temporal para restaurar un backup real de
    Cloud SQL fuera de producción; el laboratorio local no reemplaza ese ensayo.
-7. Mobbex real y términos/condiciones legales, pendientes por separado.
+7. Mercado Pago real y términos/condiciones legales, pendientes por separado.
 
 Brevo no se volvió a probar contra contactos de clientes: la suscripción/baja ya
 confirmada por el usuario permanece como evidencia del bloque anterior. El pago
-de este laboratorio es simulado, sin cobro ni certificación de Mobbex.
+de este laboratorio es simulado, sin cobro ni certificación de Mercado Pago.

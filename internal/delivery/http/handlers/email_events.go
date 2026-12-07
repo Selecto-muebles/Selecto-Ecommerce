@@ -14,15 +14,6 @@ import (
 var paymentStatusLabels = map[string]string{"paid": "aprobado", "failed": "rechazado", "cancelled": "cancelado", "pending": "pendiente"}
 var shipmentStatusLabels = map[string]string{"preparing": "en preparación", "ready_for_dispatch": "lista para despachar", "shipped": "en camino", "delivered": "entregada", "delivery_failed": "con una incidencia", "cancelled": "cancelada"}
 
-func enqueueOrderCreatedEmail(ctx context.Context, db mailinfra.QueryRower, cfg *config.Config, orderID int, recipient string, total money.Cents) (int64, error) {
-	publicID := utils.EncodeID(orderID)
-	return mailinfra.EnqueueReturningID(ctx, db, fmt.Sprintf("order-created:%d", orderID), recipient, "order_created", map[string]any{
-		"order_id": publicID,
-		"total":    fmt.Sprintf("$ %.2f", total.Float64()),
-		"url":      cfg.StorefrontURL + "/cuenta/ordenes/" + publicID,
-	})
-}
-
 func enqueuePaymentStatusEmail(ctx context.Context, db mailinfra.QueryRower, cfg *config.Config, orderID int, paymentID int64, recipient, status string) (int64, error) {
 	publicID := utils.EncodeID(orderID)
 	label := paymentStatusLabels[status]
@@ -35,11 +26,11 @@ func enqueuePaymentStatusEmail(ctx context.Context, db mailinfra.QueryRower, cfg
 	}
 	if status == "paid" {
 		var receipt mailinfra.PurchaseReceipt
-		if err := db.QueryRow(ctx, `SELECT ROUND(total * 100)::BIGINT,
+		if err := db.QueryRow(ctx, `SELECT ROUND(total * 100)::BIGINT, ROUND(shipping_fee * 100)::BIGINT,
 			TO_CHAR(paid_at AT TIME ZONE 'America/Argentina/Buenos_Aires', 'DD/MM/YYYY HH24:MI'),
 			COALESCE(NULLIF(provider_payment_id,''), payment_id::TEXT, '')
 			FROM orders WHERE id=$1 AND status='paid'`, orderID).
-			Scan(&receipt.TotalCents, &receipt.PaidAt, &receipt.PaymentReference); err != nil {
+			Scan(&receipt.TotalCents, &receipt.ShippingCents, &receipt.PaidAt, &receipt.PaymentReference); err != nil {
 			return 0, err
 		}
 		payload["total"] = fmt.Sprintf("$ %.2f", money.Cents(receipt.TotalCents).Float64())
@@ -63,9 +54,11 @@ func enqueuePaymentStatusEmail(ctx context.Context, db mailinfra.QueryRower, cfg
 			finalLines += item.LineTotalCents
 			originalLines += item.OriginalUnitPriceCents * int64(item.Quantity)
 		}
-		if len(receipt.Lines) > 0 && finalLines == receipt.TotalCents && originalLines >= receipt.TotalCents {
+		// Lines add up to the products subtotal; the charged total adds shipping.
+		productsCents := receipt.TotalCents - receipt.ShippingCents
+		if len(receipt.Lines) > 0 && finalLines == productsCents && originalLines >= productsCents {
 			receipt.SubtotalCents = originalLines
-			receipt.DiscountCents = originalLines - receipt.TotalCents
+			receipt.DiscountCents = originalLines - productsCents
 			receipt.ShowBreakdown = true
 		}
 		var deliverySummary string

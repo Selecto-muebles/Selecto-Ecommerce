@@ -13,10 +13,6 @@ type Claims struct {
 	SessionVersion int64
 }
 
-func GenerateToken(email string, role string, secret string, ttl time.Duration) (string, error) {
-	return GenerateTokenWithVersion(email, role, 0, secret, ttl)
-}
-
 func GenerateTokenWithVersion(email string, role string, sessionVersion int64, secret string, ttl time.Duration) (string, error) {
 	if secret == "" {
 		return "", errors.New("jwt secret is required")

@@ -25,8 +25,25 @@ func ListCategoriesHandler(db *database.DB, public bool) gin.HandlerFunc {
 		if more {
 			items = items[:page.PageSize]
 		}
+		c.Header("Cache-Control", catalogCacheControl(public))
 		c.JSON(http.StatusOK, gin.H{"items": items, "page": page.Page, "page_size": page.PageSize, "has_more": more})
 	}
+}
+
+// Public catalogue reads are identical for every visitor: browsers and the CDN
+// may keep them for a minute and serve a stale copy briefly while refreshing.
+// Admin variants of the same handlers never leave the browser.
+const (
+	publicCatalogCache = "public, max-age=60, stale-while-revalidate=30"
+	// Media addressed by an immutable ID or by an explicit version never changes.
+	immutableMediaCache = "public, max-age=31536000, immutable"
+)
+
+func catalogCacheControl(public bool) string {
+	if public {
+		return publicCatalogCache
+	}
+	return "no-store"
 }
 
 func CreateCategoryHandler(db *database.DB) gin.HandlerFunc {

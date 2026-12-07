@@ -62,6 +62,10 @@ func (repository *OrderRepository) Create(ctx context.Context, command orderserv
 		}
 	}
 
+	if err := enforcePendingOrderLimits(ctx, tx, repository.cfg, userID, command.PreparedItems); err != nil {
+		return orderservice.CreateResult{}, err
+	}
+
 	shippingProfile := command.ShippingProfile
 	var legalDocumentID int64
 	if err := tx.QueryRow(ctx, `SELECT id FROM legal_documents WHERE slug='terms' AND version=$1 AND published`, command.TermsVersion).Scan(&legalDocumentID); err != nil {
@@ -76,16 +80,21 @@ func (repository *OrderRepository) Create(ctx context.Context, command orderserv
 	if err := shippingProfile.Validate(); err != nil {
 		return orderservice.CreateResult{}, orderservice.InvalidShippingError{Err: err, PublicMessage: "shipping address must be valid"}
 	}
+	shippingFee, err := orderShippingFee(ctx, tx, shippingProfile.PostalCode)
+	if err != nil {
+		return orderservice.CreateResult{}, err
+	}
 
 	itemsByProduct := make(map[int][]orderservice.GroupedItem, len(command.PreparedItems.ProductIDs))
 	for _, item := range command.PreparedItems.Grouped {
 		itemsByProduct[item.ProductID] = append(itemsByProduct[item.ProductID], item)
 	}
-	total, reserved, reservations, err := reserveProducts(ctx, tx, command.PreparedItems, itemsByProduct)
+	subtotal, reserved, reservations, err := reserveProducts(ctx, tx, command.PreparedItems, itemsByProduct)
 	if err != nil {
 		return orderservice.CreateResult{}, err
 	}
-	orderID, err := insertOrder(ctx, tx, repository.cfg, userID, command, total)
+	amounts := orderAmounts{Subtotal: subtotal, ShippingFee: shippingFee, Total: subtotal + shippingFee}
+	orderID, err := insertOrder(ctx, tx, repository.cfg, userID, command, amounts)
 	if err != nil {
 		return orderservice.CreateResult{}, err
 	}
@@ -98,7 +107,7 @@ func (repository *OrderRepository) Create(ctx context.Context, command orderserv
 	if err := insertOrderItems(ctx, tx, orderID, reserved); err != nil {
 		return orderservice.CreateResult{}, err
 	}
-	outboxID, err := insertOrderAuditAndEmail(ctx, tx, repository.cfg, orderID, command.Email, total)
+	outboxID, err := insertOrderAuditAndEmail(ctx, tx, repository.cfg, orderID, command.Email, amounts)
 	if err != nil {
 		return orderservice.CreateResult{}, err
 	}
@@ -106,7 +115,8 @@ func (repository *OrderRepository) Create(ctx context.Context, command orderserv
 		return orderservice.CreateResult{}, err
 	}
 	return orderservice.CreateResult{
-		OrderID: orderID, UserID: userID, EmailOutboxID: outboxID, Status: string(domain.OrderStatusPending), Total: total, Reservations: reservations,
+		OrderID: orderID, UserID: userID, EmailOutboxID: outboxID, Status: string(domain.OrderStatusPending),
+		Total: amounts.Total, Subtotal: amounts.Subtotal, ShippingFee: amounts.ShippingFee, Reservations: reservations,
 	}, nil
 }
 
@@ -132,11 +142,11 @@ func findIdempotentOrder(ctx context.Context, tx pgx.Tx, userID int, key, reques
 	}
 	var orderID int
 	var emailOutboxID int64
-	var status, existingHash, totalDecimal string
-	err := tx.QueryRow(ctx, `SELECT o.id, o.status, o.total::TEXT, COALESCE(o.request_hash, ''), COALESCE(e.id, 0)
+	var status, existingHash, totalDecimal, shippingDecimal string
+	err := tx.QueryRow(ctx, `SELECT o.id, o.status, o.total::TEXT, o.shipping_fee::TEXT, COALESCE(o.request_hash, ''), COALESCE(e.id, 0)
 		FROM orders o
 		LEFT JOIN email_outbox e ON e.event_key = 'order-created:' || o.id::TEXT
-		WHERE o.user_id=$1 AND o.idempotency_key=$2`, userID, key).Scan(&orderID, &status, &totalDecimal, &existingHash, &emailOutboxID)
+		WHERE o.user_id=$1 AND o.idempotency_key=$2`, userID, key).Scan(&orderID, &status, &totalDecimal, &shippingDecimal, &existingHash, &emailOutboxID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return orderservice.CreateResult{}, false, nil
 	}
@@ -147,7 +157,28 @@ func findIdempotentOrder(ctx context.Context, tx pgx.Tx, userID int, key, reques
 		return orderservice.CreateResult{}, false, orderservice.ErrIdempotencyConflict
 	}
 	total, err := money.FromDecimalString(totalDecimal)
-	return orderservice.CreateResult{OrderID: orderID, UserID: userID, EmailOutboxID: emailOutboxID, Status: status, Total: total, Replayed: true}, true, err
+	if err != nil {
+		return orderservice.CreateResult{}, false, err
+	}
+	shippingFee, err := money.FromDecimalString(shippingDecimal)
+	return orderservice.CreateResult{
+		OrderID: orderID, UserID: userID, EmailOutboxID: emailOutboxID, Status: status,
+		Total: total, Subtotal: total - shippingFee, ShippingFee: shippingFee, Replayed: true,
+	}, true, err
+}
+
+// orderShippingFee applies the store shipping rule to the destination postal
+// code inside the order transaction.
+func orderShippingFee(ctx context.Context, tx pgx.Tx, postalCode string) (money.Cents, error) {
+	settings, err := LoadStoreSettings(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	fee, err := settings.OrderShippingCents(postalCode)
+	if err != nil {
+		return 0, orderservice.InvalidShippingError{Err: err, PublicMessage: domain.ErrInvalidPostalCode.Error()}
+	}
+	return money.Cents(fee), nil
 }
 
 func reserveProducts(ctx context.Context, tx pgx.Tx, prepared orderservice.PreparedItems, grouped map[int][]orderservice.GroupedItem) (money.Cents, []reservedOrderItem, []orderservice.Reservation, error) {
@@ -166,6 +197,11 @@ func reserveProducts(ctx context.Context, tx pgx.Tx, prepared orderservice.Prepa
 		}
 		if err != nil {
 			return 0, nil, nil, err
+		}
+		if priceCents <= 0 {
+			// A product without a price can never be charged: Mercado Pago would
+			// bill only the rest of the cart.
+			return 0, nil, nil, orderservice.InvalidProductError{ProductID: productID}
 		}
 		if stock < quantity {
 			return 0, nil, nil, orderservice.InsufficientStockError{ProductID: productID, Available: stock}

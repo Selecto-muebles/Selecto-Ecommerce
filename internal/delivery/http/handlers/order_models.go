@@ -52,6 +52,8 @@ type OrderResponse struct {
 	PaymentStatus   string                   `json:"payment_status"`
 	PaymentRecorded *bool                    `json:"payment_recorded,omitempty"`
 	Total           float64                  `json:"total"`
+	Subtotal        float64                  `json:"subtotal"`
+	ShippingFee     float64                  `json:"shipping_fee"`
 	CreatedAt       time.Time                `json:"created_at"`
 	Items           []OrderItemResponse      `json:"items"`
 	ShippingAddress *ShippingAddressResponse `json:"shipping_address,omitempty"`

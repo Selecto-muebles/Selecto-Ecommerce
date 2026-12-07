@@ -17,6 +17,7 @@ type PurchaseReceipt struct {
 	Lines            []PurchaseReceiptLine `json:"lines"`
 	SubtotalCents    int64                 `json:"subtotal_cents"`
 	DiscountCents    int64                 `json:"discount_cents"`
+	ShippingCents    int64                 `json:"shipping_cents,omitempty"`
 	TotalCents       int64                 `json:"total_cents"`
 	ShowBreakdown    bool                  `json:"show_breakdown"`
 }
@@ -69,6 +70,9 @@ func renderPurchaseReceipt(orderID, orderURL, supportURL string, receipt Purchas
 			body.WriteString(receiptAmountRow("Descuento", "− "+formatARS(receipt.DiscountCents), false))
 		}
 	}
+	if receipt.ShippingCents > 0 {
+		body.WriteString(receiptAmountRow("Envío a domicilio", formatARS(receipt.ShippingCents), false))
+	}
 	body.WriteString(receiptAmountRow("Total pagado", formatARS(receipt.TotalCents), true) + `</table>`)
 	if receipt.DeliverySummary != "" {
 		body.WriteString(`<p style="margin:18px 0 0;font-size:13px"><strong>Entrega coordinada</strong><br>` + html.EscapeString(receipt.DeliverySummary) + `</p>`)
@@ -78,7 +82,11 @@ func renderPurchaseReceipt(orderID, orderURL, supportURL string, receipt Purchas
 		body.WriteString(` <a href="` + html.EscapeString(supportURL) + `">Contactar a Posventa</a>.`)
 	}
 	body.WriteString(`</p>`)
-	body.WriteString(`<p style="margin:10px 0 0;font-size:12px;color:#666">No válido como factura fiscal: Selecto debe emitir y entregar la factura o ticket fiscal por separado. El costo de envío se coordina por separado.</p>`)
+	shippingNote := "El costo de envío se coordina por separado."
+	if receipt.ShippingCents > 0 {
+		shippingNote = "El total incluye el envío a domicilio."
+	}
+	body.WriteString(`<p style="margin:10px 0 0;font-size:12px;color:#666">No válido como factura fiscal: Selecto debe emitir y entregar la factura o ticket fiscal por separado. ` + shippingNote + `</p>`)
 	body.WriteString(`</section><p style="margin:20px 0"><a style="display:inline-block;background:#171717;color:#fff;padding:13px 18px;text-decoration:none;border-radius:4px;font-weight:bold" href="` + orderURL + `">Ver detalle e imprimir comprobante</a></p>`)
 	return body.String()
 }

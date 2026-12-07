@@ -38,7 +38,7 @@ func RestoreOrderStock(ctx context.Context, tx pgx.Tx, orderID int) error {
 }
 
 func applyOrderStockItems(ctx context.Context, tx pgx.Tx, orderID int, apply func(orderStockItem) error) error {
-	rows, err := tx.Query(ctx, "SELECT product_id, quantity FROM order_items WHERE order_id=$1", orderID)
+	rows, err := tx.Query(ctx, "SELECT product_id, quantity FROM order_items WHERE order_id=$1 ORDER BY product_id, id", orderID)
 	if err != nil {
 		return err
 	}

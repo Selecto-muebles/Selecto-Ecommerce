@@ -86,8 +86,19 @@ func handleGatewayError(c *gin.Context, err checkoutservice.GatewayError) {
 	case checkoutservice.GatewayInvalid:
 		apperrors.JSON(c, http.StatusBadGateway, apperrors.CodeBadGateway, "invalid payments service response", nil)
 	case checkoutservice.GatewayRejected:
-		apperrors.JSON(c, http.StatusBadGateway, apperrors.CodeBadGateway, "payments service rejected checkout", gin.H{"payments_response": err.Payload})
+		// Only the error code of the payments service reaches the customer; its
+		// raw answer may describe internal configuration.
+		apperrors.JSON(c, http.StatusBadGateway, apperrors.CodeBadGateway, "payments service rejected checkout", gin.H{"payments_error_code": paymentsErrorCode(err.Payload)})
 	default:
 		apperrors.JSON(c, http.StatusBadGateway, apperrors.CodeBadGateway, "payments service response missing preference", nil)
 	}
+}
+
+func paymentsErrorCode(payload map[string]any) string {
+	for _, key := range []string{"error_code", "code"} {
+		if code, ok := payload[key].(string); ok && len(code) <= 64 && safeProxySegment(code) {
+			return code
+		}
+	}
+	return ""
 }

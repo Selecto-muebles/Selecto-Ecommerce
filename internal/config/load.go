@@ -21,7 +21,8 @@ func LoadConfig() *Config {
 		PaymentsServiceURL:        strings.TrimRight(getEnv("PAYMENTS_SERVICE_URL", ""), "/"),
 		PaymentsIDTokenAudience:   strings.TrimRight(strings.TrimSpace(getEnv("PAYMENTS_ID_TOKEN_AUDIENCE", "")), "/"),
 		JWTSecret:                 getEnv("JWT_SECRET", ""),
-		JWTTTL:                    getDurationEnv("JWT_TTL", 72*time.Hour),
+		JWTTTL:                    getDurationEnv("JWT_TTL", 12*time.Hour),
+		AdminJWTTTL:               getDurationEnv("ADMIN_JWT_TTL", MaxAdminJWTTTL),
 		GoogleClientID:            strings.TrimSpace(getEnv("GOOGLE_CLIENT_ID", "")),
 		InternalWebhookSecret:     getEnv("INTERNAL_WEBHOOK_SECRET", ""),
 		CORSAllowedOrigins:        splitCSV(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5173")),
@@ -67,6 +68,9 @@ func LoadConfig() *Config {
 		EmailTasksAudience:        strings.TrimRight(strings.TrimSpace(getEnv("EMAIL_TASKS_AUDIENCE", "")), "/"),
 		EmailTasksDispatchTimeout: getDurationEnv("EMAIL_TASKS_DISPATCH_TIMEOUT", 2*time.Second),
 		PaymentReviewAlertEmails:  splitCSV(getEnv("PAYMENT_REVIEW_ALERT_EMAIL", "")),
+		// Cloud Run sets K_SERVICE for services and CLOUD_RUN_JOB for jobs.
+		CloudRun:         getEnv("K_SERVICE", "") != "" || getEnv("CLOUD_RUN_JOB", "") != "",
+		AppEnvConfigured: strings.TrimSpace(getEnv("APP_ENV", "")) != "",
 	}
 }
 

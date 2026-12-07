@@ -59,6 +59,7 @@ func SetupRouter(
 	r.GET("/legal/terms", handlers.PublicTermsHandler(db))
 	r.POST("/consumer/withdrawals", handlers.PublicWithdrawalHandler(db, cfg, notifiers...))
 	r.GET("/seo/head", handlers.SEOHeadHandler(db, cfg))
+	r.GET("/seo/product-exists/:id", handlers.SEOProductExistsHandler(db))
 	r.GET("/sitemap.xml", handlers.SitemapHandler(db, cfg))
 	r.POST("/login", handlers.LoginHandler(db, cfg, logger))
 	r.POST("/auth/email/verify", handlers.VerifyEmailHandler(db))
@@ -73,6 +74,8 @@ func SetupRouter(
 	r.POST("/auth/session/logout", handlers.LogoutCustomerSessionHandler(db, cfg))
 	r.GET("/products", handlers.GetProductsHandler(db, logger))
 	r.GET("/categories", handlers.ListCategoriesHandler(db, true))
+	r.GET("/store-settings", handlers.PublicStoreSettingsHandler(db))
+	r.GET("/shipping/quote", handlers.ShippingQuoteHandler(db))
 	r.GET("/product-images/:id", handlers.ProductImageHandler(db))
 	r.GET("/products/:id/reviews", handlers.ListProductReviewsHandler(db))
 	carousel := postgres.CarouselStore{Pool: db.Pool}
@@ -95,7 +98,7 @@ func SetupRouter(
 	r.GET("/payments/mercadopago/resultado", handlers.MarketplaceOAuthResult)
 
 	authorized := r.Group("/")
-	authorized.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	authorized.Use(middleware.PrivateResponses, middleware.AuthMiddleware(db, cfg.JWTSecret))
 
 	authorized.GET("/me", handlers.GetMeHandler(db))
 	authorized.PATCH("/me", handlers.UpdateMeHandler(db))
@@ -113,12 +116,15 @@ func SetupRouter(
 	admin.Use(middleware.RequireAdmin(db, logger))
 
 	admin.GET("/admin/me", handlers.GetAdminMeHandler(db))
+	admin.POST("/admin/auth/logout", handlers.AdminLogoutHandler(db))
 	admin.GET("/admin/legal/terms", handlers.AdminLegalTermsHandler(db))
 	admin.GET("/admin/legal/terms/editor", handlers.AdminLegalEditorHandler(db))
 	admin.PATCH("/admin/legal/terms/draft/:index", handlers.AdminLegalArticleSaveHandler(db))
 	admin.POST("/admin/legal/terms/publish", handlers.AdminLegalPublishHandler(db))
 	admin.GET("/admin/consumer-requests", handlers.AdminWithdrawalListHandler(db))
 	admin.PATCH("/admin/consumer-requests/:id", handlers.AdminWithdrawalUpdateHandler(db, notifiers...))
+	admin.GET("/admin/store-settings", handlers.AdminGetStoreSettingsHandler(db))
+	admin.PUT("/admin/store-settings", handlers.AdminReplaceStoreSettingsHandler(db, logger))
 	admin.GET("/admin/dashboard", handlers.GetAdminDashboardHandler(db, logger))
 	admin.GET("/admin/categories", handlers.ListCategoriesHandler(db, false))
 	admin.POST("/admin/categories", handlers.CreateCategoryHandler(db))
@@ -184,11 +190,6 @@ func SetupRouter(
 
 	admin.POST("/products", handlers.CreateProductHandler(db, logger))
 	admin.GET("/admin/metrics", handlers.GetMetricsHandler(db, logger))
-	admin.GET("/admin/test", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"message": "welcome admin",
-		})
-	})
 
 	return r
 }
@@ -197,7 +198,7 @@ func corsConfig(cfg *config.Config) cors.Config {
 	corsCfg := cors.Config{
 		AllowOrigins:     cfg.CORSAllowedOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Request-ID", "X-Correlation-ID", "X-Service-Name", "X-Service-Timestamp", "X-Service-Signature", "Idempotency-Key", "X-Selecto-Signature", "X-Selecto-Timestamp", "X-Destry-Signature", "X-Destry-Timestamp"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Request-ID", "X-Correlation-ID", "X-Service-Name", "X-Service-Timestamp", "X-Service-Signature", "Idempotency-Key"},
 		ExposeHeaders:    []string{"X-Request-ID", "X-Correlation-ID", "Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"},
 		AllowCredentials: true,
 	}

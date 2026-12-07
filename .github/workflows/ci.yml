@@ -31,8 +31,8 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://selecto:selecto_test@localhost:5432/selecto_test?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.26.11"
           cache: true
@@ -42,23 +42,14 @@ jobs:
       - name: Validar contrato versionado del Gateway
         run: node scripts/check_gateway_contract.mjs
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
-      - name: Apply migrations twice
+      - name: Preparar esquema commerce
+        run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS commerce AUTHORIZATION selecto; ALTER ROLE selecto SET search_path TO commerce;"
+      # database migrate aplica todas las migraciones embebidas y lleva el registro
+      # en schema_migrations; la segunda corrida verifica checksums y no reaplica.
+      - name: Aplicar migraciones dos veces
         run: |
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS commerce AUTHORIZATION selecto; ALTER ROLE selecto SET search_path TO commerce;"
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_orders_checkout.sql -f migrations/002_production_hardening.sql -f migrations/003_customer_profile.sql -f migrations/004_admin_backoffice_indexes.sql -f migrations/005_product_merchandising.sql -f migrations/006_google_identity_and_shipping.sql -f migrations/007_order_delivery_preference.sql -f migrations/008_customer_account_and_notifications.sql -f migrations/009_email_outbox_due_index.sql -f migrations/010_marketing_subscriptions.sql -f migrations/011_marketing_subscriptions_schema.sql -f migrations/012_external_payment_provider_identity.sql -f migrations/013_order_item_volume_pricing.sql -f migrations/014_catalog_categories.sql -f migrations/015_editorial_carousel.sql -f migrations/016_product_trust_and_operations.sql -f migrations/017_admin_operations_and_brevo.sql -f migrations/018_legal_and_consumer_withdrawals.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_orders_checkout.sql -f migrations/002_production_hardening.sql -f migrations/003_customer_profile.sql -f migrations/004_admin_backoffice_indexes.sql -f migrations/005_product_merchandising.sql -f migrations/006_google_identity_and_shipping.sql -f migrations/007_order_delivery_preference.sql -f migrations/008_customer_account_and_notifications.sql -f migrations/009_email_outbox_due_index.sql -f migrations/010_marketing_subscriptions.sql -f migrations/011_marketing_subscriptions_schema.sql -f migrations/012_external_payment_provider_identity.sql -f migrations/013_order_item_volume_pricing.sql -f migrations/014_catalog_categories.sql -f migrations/015_editorial_carousel.sql -f migrations/016_product_trust_and_operations.sql -f migrations/017_admin_operations_and_brevo.sql -f migrations/018_legal_and_consumer_withdrawals.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/019_legal_term_drafts.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/019_legal_term_drafts.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/020_product_review_publication_and_pinning.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/020_product_review_publication_and_pinning.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/021_order_item_dispatch_snapshot.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/021_order_item_dispatch_snapshot.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/022_gestionar_dispatch_ledger.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/022_gestionar_dispatch_ledger.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/025_logistics_cutoff_batches.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/025_logistics_cutoff_batches.sql
-      - name: Preparar registro de migraciones y términos
-        run: DATABASE_URL="$TEST_DATABASE_URL" DB_SCHEMA=commerce go run ./cmd/api database migrate
+          DATABASE_URL="$TEST_DATABASE_URL" DB_SCHEMA=commerce go run ./cmd/api database migrate
+          DATABASE_URL="$TEST_DATABASE_URL" DB_SCHEMA=commerce go run ./cmd/api database migrate
       - name: Verify gofmt
         shell: bash
         run: |
@@ -73,7 +64,7 @@ jobs:
         run: bash scripts/check_architecture.sh
       - run: go vet ./...
       - run: go test -race -coverprofile=coverage.out ./...
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ecommerce-coverage-pg17
           path: coverage.out
@@ -97,29 +88,18 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://selecto:selecto_test@localhost:5432/selecto_test?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.26.11"
           cache: true
-      - name: Apply migrations twice
+      - name: Preparar esquema commerce
+        run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS commerce AUTHORIZATION selecto; ALTER ROLE selecto SET search_path TO commerce;"
+      - name: Aplicar migraciones dos veces
         run: |
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS commerce AUTHORIZATION selecto; ALTER ROLE selecto SET search_path TO commerce;"
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_orders_checkout.sql -f migrations/002_production_hardening.sql -f migrations/003_customer_profile.sql -f migrations/004_admin_backoffice_indexes.sql -f migrations/005_product_merchandising.sql -f migrations/006_google_identity_and_shipping.sql -f migrations/007_order_delivery_preference.sql -f migrations/008_customer_account_and_notifications.sql -f migrations/009_email_outbox_due_index.sql -f migrations/010_marketing_subscriptions.sql -f migrations/011_marketing_subscriptions_schema.sql -f migrations/012_external_payment_provider_identity.sql -f migrations/013_order_item_volume_pricing.sql -f migrations/014_catalog_categories.sql -f migrations/015_editorial_carousel.sql -f migrations/016_product_trust_and_operations.sql -f migrations/017_admin_operations_and_brevo.sql -f migrations/018_legal_and_consumer_withdrawals.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_orders_checkout.sql -f migrations/002_production_hardening.sql -f migrations/003_customer_profile.sql -f migrations/004_admin_backoffice_indexes.sql -f migrations/005_product_merchandising.sql -f migrations/006_google_identity_and_shipping.sql -f migrations/007_order_delivery_preference.sql -f migrations/008_customer_account_and_notifications.sql -f migrations/009_email_outbox_due_index.sql -f migrations/010_marketing_subscriptions.sql -f migrations/011_marketing_subscriptions_schema.sql -f migrations/012_external_payment_provider_identity.sql -f migrations/013_order_item_volume_pricing.sql -f migrations/014_catalog_categories.sql -f migrations/015_editorial_carousel.sql -f migrations/016_product_trust_and_operations.sql -f migrations/017_admin_operations_and_brevo.sql -f migrations/018_legal_and_consumer_withdrawals.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/019_legal_term_drafts.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/019_legal_term_drafts.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/020_product_review_publication_and_pinning.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/020_product_review_publication_and_pinning.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/021_order_item_dispatch_snapshot.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/021_order_item_dispatch_snapshot.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/022_gestionar_dispatch_ledger.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/022_gestionar_dispatch_ledger.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/025_logistics_cutoff_batches.sql
-          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/025_logistics_cutoff_batches.sql
+          DATABASE_URL="$TEST_DATABASE_URL" DB_SCHEMA=commerce go run ./cmd/api database migrate
+          DATABASE_URL="$TEST_DATABASE_URL" DB_SCHEMA=commerce go run ./cmd/api database migrate
           test "$(psql "$TEST_DATABASE_URL" -Atqc "SELECT to_regclass('commerce.marketing_subscriptions') IS NOT NULL AND to_regclass('public.marketing_subscriptions') IS NULL")" = "t"
-      - name: Preparar registro de migraciones y términos
-        run: DATABASE_URL="$TEST_DATABASE_URL" DB_SCHEMA=commerce go run ./cmd/api database migrate
       - run: go test ./...
 
   container:
@@ -127,9 +107,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           push: false

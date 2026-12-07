@@ -14,6 +14,9 @@ const (
 	MaxItemsPerOrder         = 50
 	MaxQuantityPerItem       = 100
 	MaxTotalQuantityPerOrder = 100
+	// MaxPendingOrdersPerUser bounds the unpaid orders (and so the reserved
+	// stock) that one account can hold at the same time.
+	MaxPendingOrdersPerUser = 3
 )
 
 var (
@@ -22,7 +25,11 @@ var (
 	ErrInvalidItem        = errors.New("product_id and quantity must be positive")
 	ErrItemQuantityLimit  = errors.New("quantity exceeds per-item limit")
 	ErrOrderQuantityLimit = errors.New("order quantity limit exceeded")
-	deliveryLocation      = mustDeliveryLocation()
+	// ErrTooManyPendingOrders and ErrPendingQuantityLimit reject hoarding stock
+	// through several unpaid orders.
+	ErrTooManyPendingOrders = errors.New("too many unpaid orders; pay or wait for a pending order to expire")
+	ErrPendingQuantityLimit = errors.New("unpaid orders already reserve the maximum quantity of this product")
+	deliveryLocation        = mustDeliveryLocation()
 )
 
 func mustDeliveryLocation() *time.Location {

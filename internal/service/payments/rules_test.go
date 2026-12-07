@@ -10,8 +10,8 @@ func TestIdentitySamePayment(t *testing.T) {
 	}{
 		{"same numeric id", Identity{PaymentID: 1001}, Identity{PaymentID: 1001}, true},
 		{"different numeric id", Identity{PaymentID: 1001}, Identity{PaymentID: 1002}, false},
-		{"same provider pair", Identity{Provider: "mobbex", ProviderPaymentID: "abc"}, Identity{Provider: "mobbex", ProviderPaymentID: "abc"}, true},
-		{"same id on another provider", Identity{Provider: "mobbex", ProviderPaymentID: "55"}, Identity{Provider: "mercadopago", ProviderPaymentID: "55"}, false},
+		{"same provider pair", Identity{Provider: "otro-proveedor", ProviderPaymentID: "abc"}, Identity{Provider: "otro-proveedor", ProviderPaymentID: "abc"}, true},
+		{"same id on another provider", Identity{Provider: "otro-proveedor", ProviderPaymentID: "55"}, Identity{Provider: "mercadopago", ProviderPaymentID: "55"}, false},
 		{"legacy order against provider event", Identity{PaymentID: 55}, Identity{PaymentID: 55, Provider: "mercadopago", ProviderPaymentID: "55"}, true},
 		{"legacy order against provider-only event", Identity{PaymentID: 55}, Identity{Provider: "mercadopago", ProviderPaymentID: "55"}, true},
 		{"provider pair wins over numeric id", Identity{PaymentID: 55, Provider: "mercadopago", ProviderPaymentID: "55"}, Identity{PaymentID: 55, Provider: "mercadopago", ProviderPaymentID: "56"}, false},

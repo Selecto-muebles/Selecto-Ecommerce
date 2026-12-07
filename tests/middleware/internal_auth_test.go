@@ -40,7 +40,7 @@ func TestInternalWebhookAuthAcceptsServiceHeaders(t *testing.T) {
 	}
 }
 
-func TestInternalWebhookAuthAcceptsLegacySelectoHeaders(t *testing.T) {
+func TestInternalWebhookAuthRejectsLegacySelectoHeaders(t *testing.T) {
 	resp := performInternalWebhookAuthRequest(t, authRequest{
 		setHeaders: func(req *http.Request, secret string, timestamp string, body []byte) {
 			req.Header.Set(legacyTimestampHeader, timestamp)
@@ -48,8 +48,8 @@ func TestInternalWebhookAuthAcceptsLegacySelectoHeaders(t *testing.T) {
 		},
 	})
 
-	if resp.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, want %d body=%s", resp.Code, http.StatusNoContent, resp.Body.String())
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d body=%s", resp.Code, http.StatusUnauthorized, resp.Body.String())
 	}
 }
 
@@ -95,6 +95,19 @@ func TestInternalWebhookAuthRejectsExpiredAndFutureTimestamps(t *testing.T) {
 		if resp.Code != http.StatusUnauthorized {
 			t.Fatalf("status = %d, want %d", resp.Code, http.StatusUnauthorized)
 		}
+	}
+}
+
+func TestInternalWebhookAuthFailsClosedWithoutSecret(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST("/payments/webhook", middleware.InternalWebhookAuth("", time.Minute), func(c *gin.Context) {
+		c.Status(http.StatusNoContent)
+	})
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/payments/webhook", bytes.NewReader([]byte(`{"order_id":"X","status":"paid"}`))))
+	if resp.Code != http.StatusServiceUnavailable {
+		t.Fatalf("webhook without configured secret = %d, want 503", resp.Code)
 	}
 }
 

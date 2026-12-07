@@ -3,6 +3,7 @@ package handlers
 import (
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"Selecto-Ecommerce/internal/infrastructure/database"
 	"Selecto-Ecommerce/internal/shared/apperrors"
@@ -43,6 +44,7 @@ func GetProductsHandler(db *database.DB, logger *slog.Logger) gin.HandlerFunc {
 		}
 
 		logger.Debug(logging.EventProductCatalogListed, "products_count", len(products))
+		c.Header("Cache-Control", publicCatalogCache)
 		c.JSON(http.StatusOK, products)
 	}
 }
@@ -124,7 +126,7 @@ func CreateProductHandler(db *database.DB, logger *slog.Logger) gin.HandlerFunc 
 			return
 		}
 
-		if input.Name == "" || input.Price < 0 || input.Stock < 0 {
+		if strings.TrimSpace(input.Name) == "" || input.Price <= 0 || input.Stock < 0 {
 			logger.Warn(logging.EventProductCreationRejected, "reason", "invalid_product_data")
 			apperrors.BadRequest(c, "name, price and stock must be valid")
 			return

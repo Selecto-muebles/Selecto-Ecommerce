@@ -13,7 +13,7 @@ datos, recuperación y monitoreo tienen evidencia reproducible o productiva.
 Esto no constituye todavía un **GO comercial irrestricto**. Permanecen fuera de
 la certificación:
 
-1. Mobbex productivo, hasta recibir y configurar los datos del comercio.
+1. Mercado Pago productivo, hasta recibir y configurar los datos del comercio.
 2. Términos, privacidad, cambios/devoluciones y demás textos aprobados legalmente.
 3. Sustituir o retirar el contenido comercial de prueba que continúa publicado.
 
@@ -31,7 +31,7 @@ Selecto y no implican desplegar sobre el proyecto independiente KubiGeek/Destry.
 | Sitemap dinámico | **CERTIFICADO EN PRODUCCIÓN** | `https://selectosport.com/sitemap.xml` y la ruta de API responden 200 e incluyen portada, ayuda, contacto, entregas, posventa, productos y categoría. |
 | Metadata y previews sociales | **CERTIFICADO EN PRODUCCIÓN** | El HTML inicial contiene canonical, description, Open Graph y Twitter Card de Selecto; las rutas de producto/categoría tienen contrato dinámico. |
 | Contenido comercial real | **PENDIENTE COMERCIAL** | La API pública todavía expone `Cajion de salto` (`gcfgjfgj`) y `pararela` (`Lorem ipsum`), ambos sin imágenes ni especificaciones. No se inventaron ni eliminaron datos sin decisión del comercio. |
-| E2E autenticado | **CERTIFICADO TÉCNICO** | Cuenta, login normal/Google, carrito, entrega, checkout simulado, orden, historial y Admin se probaron con API y PostgreSQL reales del laboratorio, sin mocks de rutas. Mobbex real queda excluido. |
+| E2E autenticado | **CERTIFICADO TÉCNICO** | Cuenta, login normal/Google, carrito, entrega, checkout simulado, orden, historial y Admin se probaron con API y PostgreSQL reales del laboratorio, sin mocks de rutas. Mercado Pago real queda excluido. |
 | Stock, descuentos e idempotencia | **CERTIFICADO** | 40 solicitudes sobre stock 10 produjeron 10 reservas y 30 conflictos; 20 reintentos con una clave produjeron una orden; la cancelación concurrente liberó una sola vez. |
 | Permisos y sesiones | **CERTIFICADO** | IDOR denegado, webhook sin firma rechazado, duplicados idempotentes, reseña limitada a compra pagada, recuperación revoca sesiones y el cambio de rol tiene efecto inmediato. |
 | Carga controlada | **CERTIFICADO EN SU ALCANCE** | 500 lecturas, concurrencia 20 y 500 respuestas 200; p50 9,30 ms, p95 11,98 ms y máximo 18,31 ms en laboratorio. No representa capacidad ni latencia de GCP. |
@@ -144,7 +144,7 @@ mantuvieron. Las tres regiones pasaron a verde y el incidente
 1. Cargar o retirar los dos productos de prueba y revisar fotografías,
    especificaciones, precios, stock y condiciones de entrega reales.
 2. Incorporar y aprobar los textos legales aplicables.
-3. Configurar Mobbex productivo cuando estén disponibles los datos del comercio;
+3. Configurar Mercado Pago productivo cuando estén disponibles los datos del comercio;
    ejecutar una compra y webhook reales controlados antes de habilitar cobros.
 4. Ejecutar smoke posterior a cada despliegue y conservar rollback de imagen y
    API Config. No modificar DB, JWT o secretos durante un rollback ordinario.

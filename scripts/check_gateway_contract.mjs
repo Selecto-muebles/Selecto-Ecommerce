@@ -4,7 +4,7 @@ const spec = JSON.parse(
   readFileSync(new URL("../ops/api-gateway/openapi.json", import.meta.url), "utf8"),
 );
 
-const expectedPathCount = 97;
+const expectedPathCount = 102;
 const requiredMethods = new Map([
   ["/auth/session/refresh", "post"],
   ["/auth/session/logout", "post"],
@@ -24,6 +24,7 @@ const requiredMethods = new Map([
   ["/admin/consumer-requests", "get"],
   ["/admin/consumer-requests/{id}", "patch"],
   ["/seo/head", "get"],
+  ["/seo/product-exists/{id}", "get"],
   ["/sitemap.xml", "get"],
   ["/admin/categories/{id}", "patch"],
   ["/admin/categories/{id}", "delete"],
@@ -57,6 +58,11 @@ const requiredMethods = new Map([
   ["/admin/logistics/batches/{id}/handoff", "post"],
   ["/admin/payment-reviews", "get"],
   ["/admin/payment-reviews/{id}/resolve", "post"],
+  ["/store-settings", "get"],
+  ["/shipping/quote", "get"],
+  ["/admin/store-settings", "get"],
+  ["/admin/store-settings", "put"],
+  ["/admin/auth/logout", "post"],
 ]);
 
 const errors = [];

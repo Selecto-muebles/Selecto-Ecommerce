@@ -69,7 +69,7 @@ func TestProductImageVariantsPreserveOriginalAndSupportRevalidation(t *testing.T
 		if w.Body.Len() >= original.Len() {
 			t.Fatal("no byte reduction")
 		}
-		if w.Header().Get("Cache-Control") != "public, max-age=86400, immutable" || w.Header().Get("ETag") == "" {
+		if w.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" || w.Header().Get("ETag") == "" {
 			t.Fatal("missing cache headers")
 		}
 		if repeat := get(path, w.Header().Get("ETag")); repeat.Code != 304 || repeat.Body.Len() != 0 {

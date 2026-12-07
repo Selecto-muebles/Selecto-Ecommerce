@@ -24,9 +24,13 @@ func AdminUpdateProductStatusHandler(db *database.DB, logger *slog.Logger) gin.H
 			apperrors.BadRequest(c, "active is required")
 			return
 		}
-		var before, archived bool
-		if err := db.Pool.QueryRow(c, "SELECT active,archived_at IS NOT NULL FROM products WHERE id=$1", id).Scan(&before, &archived); err != nil {
+		var before, archived, priced bool
+		if err := db.Pool.QueryRow(c, "SELECT active,archived_at IS NOT NULL,price > 0 FROM products WHERE id=$1", id).Scan(&before, &archived, &priced); err != nil {
 			handleAdminLookupErr(c, err, "product not found")
+			return
+		}
+		if !priced && *input.Active {
+			apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, "a product without price cannot be activated", nil)
 			return
 		}
 		if archived && *input.Active {

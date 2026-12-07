@@ -123,7 +123,7 @@ func RefreshCustomerSessionHandler(db *database.DB, cfg *config.Config) gin.Hand
 			apperrors.Internal(c)
 			return
 		}
-		accessToken, err := utils.GenerateTokenWithVersion(email, role, version, cfg.JWTSecret, cfg.JWTTTL)
+		accessToken, err := utils.GenerateTokenWithVersion(email, role, version, cfg.JWTSecret, cfg.TokenTTL(role))
 		if err != nil {
 			apperrors.Internal(c)
 			return

@@ -65,7 +65,7 @@ export async function runScenarios({ apiURL, secret, sql, password, payloads }) 
   expectStatus(await request('/checkout', 'POST', { order_id: order.order_id }, token), 200, 'checkout replay');
   assert.equal(payloads.length, 1, 'no duplicate preference');
   evidence.push('shipping snapshot reaches Payments; discounts and preference/idempotency preserved');
-  const event = { payment_provider: 'mobbex', provider_payment_id: 'synthetic-lab-payment', order_id: order.order_id, status: 'paid', amount: order.total };
+  const event = { payment_provider: 'mercadopago', provider_payment_id: 'synthetic-lab-payment', order_id: order.order_id, status: 'paid', amount: order.total };
   expectStatus(await request('/payments/webhook', 'POST', event), 401, 'unsigned webhook denied');
   const headers = signedHeaders(JSON.stringify(event), secret);
   expectStatus(await request('/payments/webhook', 'POST', event, undefined, headers), 200, 'signed simulated webhook');
@@ -73,7 +73,7 @@ export async function runScenarios({ apiURL, secret, sql, password, payloads }) 
   assert.equal(sql("SELECT COUNT(*) FROM payment_webhook_events WHERE provider_payment_id='synthetic-lab-payment'"), '1');
   const paid = expectStatus(await request(`/orders/${order.order_id}`, 'GET', undefined, token), 200, 'paid order visible');
   assert.equal(paid.status, 'paid');
-  evidence.push('signed simulated payment + duplicate callback; NOT a real Mobbex certification');
+  evidence.push('signed simulated payment + duplicate callback; NOT a real Mercado Pago certification');
   expectStatus(await request(`/products/${item.id}/reviews`, 'POST', { rating: 5, title: 'Aceptación real del flujo', comment: 'Comentario sintético de certificación, no de un cliente real.' }, otherToken), 403, 'review without paid purchase denied');
   const review = expectStatus(await request(`/products/${item.id}/reviews`, 'POST', { rating: 5, title: 'Aceptación real del flujo', comment: 'Comentario sintético de certificación, no de un cliente real.' }, token), 201, 'verified paid buyer review');
   assert.equal(review.status, 'published');

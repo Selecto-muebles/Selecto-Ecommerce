@@ -100,6 +100,6 @@ func productMediaIdentity(raw string) (int, string, error) {
 		table = "product_videos"
 		raw = strings.TrimPrefix(raw, "video-")
 	}
-	id, err := utils.DecodeID(raw)
+	id, err := utils.DecodePublicID(raw)
 	return id, table, err
 }

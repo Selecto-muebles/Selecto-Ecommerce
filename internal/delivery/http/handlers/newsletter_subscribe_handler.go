@@ -63,10 +63,8 @@ func NewsletterSubscribeHandler(db *database.DB, notifiers ...mailinfra.Marketin
 			return
 		}
 		mailinfra.NotifyMarketingAfterCommit(c.Request.Context(), syncID, notifiers...)
-		if syncStatus == "suppressed" {
-			apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, "this address cannot receive marketing messages; contact support", nil)
-			return
-		}
+		// A suppressed address (bounce or spam complaint) is not subscribed again,
+		// but the answer is the same: it must not reveal which addresses are suppressed.
 		c.JSON(http.StatusAccepted, gin.H{"status": "subscribed"})
 	}
 }

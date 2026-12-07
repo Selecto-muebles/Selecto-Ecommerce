@@ -3,7 +3,10 @@ package handlers
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"html"
 	"html/template"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,7 +22,21 @@ const seoDescription = "Equipamiento para calistenia, entrenamiento funcional y 
 
 type seoHead struct {
 	Title, Description, Canonical, Image, Robots, Type, Price string
+	// PreloadSrcSet and PreloadSizes let the browser start downloading the first
+	// gallery photo while the storefront bundle loads. They must match the srcset
+	// and sizes of the gallery's first <img> exactly, or the photo downloads twice.
+	PreloadHref, PreloadSrcSet, PreloadSizes string
+	// PreloadLink is the rendered tag. html/template would treat imagesrcset as a
+	// URL and percent-encode its separators, so the tag is built with each value
+	// HTML-escaped; every value comes from the server (encoded ID and constants).
+	PreloadLink template.HTML
+	// NotFound marks a product URL that does not exist or is not published.
+	NotFound bool
 }
+
+// SEOStatusHeader tells the storefront proxy that the requested product page does
+// not exist; the fragment itself is still answered with 200 so SSI keeps working.
+const SEOStatusHeader = "X-Selecto-SEO-Status"
 
 var seoHeadTemplate = template.Must(template.New("head").Parse(`<title>{{.Title}} | Selecto</title>
 <meta name="description" content="{{.Description}}">
@@ -36,7 +53,8 @@ var seoHeadTemplate = template.Must(template.New("head").Parse(`<title>{{.Title}
 <meta name="twitter:title" content="{{.Title}} | Selecto">
 <meta name="twitter:description" content="{{.Description}}">
 <meta name="twitter:image" content="{{.Image}}">
-{{if .Price}}<meta property="product:price:amount" content="{{.Price}}"><meta property="product:price:currency" content="ARS">{{end}}
+{{if .PreloadLink}}{{.PreloadLink}}
+{{end}}{{if .Price}}<meta property="product:price:amount" content="{{.Price}}"><meta property="product:price:currency" content="ARS">{{end}}
 `))
 
 // Nginx includes this public fragment into the initial HTML. There are no
@@ -66,6 +84,9 @@ func SEOHeadHandler(db *database.DB, cfg *config.Config) gin.HandlerFunc {
 			return
 		}
 		c.Header("Cache-Control", "no-store")
+		if head.NotFound {
+			c.Header(SEOStatusHeader, "not-found")
+		}
 		c.Data(http.StatusOK, "text/html; charset=utf-8", body.Bytes())
 	}
 }
@@ -74,21 +95,29 @@ func resolveSEOHead(c *gin.Context, db *database.DB, page *url.URL, base string,
 	path := page.Path
 	if strings.HasPrefix(path, "/productos/") {
 		publicID := strings.TrimPrefix(path, "/productos/")
-		id, err := utils.DecodeID(publicID)
-		if err != nil || id <= 0 {
+		id, err := utils.DecodePublicID(publicID)
+		if err != nil || id <= 0 || id > math.MaxInt32 {
 			head.Title = "Producto no disponible"
 			head.Robots = "noindex,nofollow"
+			head.NotFound = true
 			return nil
 		}
-		var imageID int
-		err = db.Pool.QueryRow(c, `SELECT p.name,COALESCE(p.description,''),p.price::text,
+		var imageID, ownImageID int
+		// The product's own first photo; a variant without photos borrows the
+		// first photo of its family so shared links never fall back to the logo.
+		err = db.Pool.QueryRow(c, `SELECT p.name,COALESCE(p.description,''),p.price::text,COALESCE(
+		 (SELECT i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort_order,i.id LIMIT 1),
+		 (SELECT i.id FROM product_images i JOIN products f ON f.id=i.product_id
+		  WHERE p.family_id IS NOT NULL AND f.family_id=p.family_id AND f.active=TRUE AND f.archived_at IS NULL
+		  ORDER BY f.id,i.sort_order,i.id LIMIT 1),0),
 		 COALESCE((SELECT i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort_order,i.id LIMIT 1),0)
-		 FROM products p WHERE p.id=$1 AND p.active=TRUE AND p.archived_at IS NULL`, id).Scan(&head.Title, &head.Description, &head.Price, &imageID)
+		 FROM products p WHERE p.id=$1 AND p.active=TRUE AND p.archived_at IS NULL`, id).Scan(&head.Title, &head.Description, &head.Price, &imageID, &ownImageID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			head.Title = "Producto no disponible"
 			head.Description = seoDescription
 			head.Robots = "noindex,nofollow"
 			head.Price = ""
+			head.NotFound = true
 			return nil
 		}
 		if err != nil {
@@ -97,7 +126,12 @@ func resolveSEOHead(c *gin.Context, db *database.DB, page *url.URL, base string,
 		head.Canonical = base + "/productos/" + url.PathEscape(utils.EncodeID(id))
 		head.Type = "product"
 		if imageID > 0 {
-			head.Image = base + "/api/product-images/" + utils.EncodeID(imageID)
+			// Absolute public URL of a 1280 px JPEG rendition: light enough for
+			// WhatsApp and social previews, served by the public image endpoint.
+			head.Image = base + "/api/product-images/" + utils.EncodeID(imageID) + "?w=1280"
+		}
+		if ownImageID > 0 {
+			setGalleryPreload(head, utils.EncodeID(ownImageID))
 		}
 		head.Description = seoSummary(head.Description)
 		return nil
@@ -149,6 +183,32 @@ func resolveSEOHead(c *gin.Context, db *database.DB, page *url.URL, base string,
 	return nil
 }
 
+// SEOProductExistsHandler answers the storefront nginx auth_request for
+// /productos/<id>: 204 when the product exists and is published, 403 otherwise
+// (auth_request only understands 2xx, 401 and 403). It reveals nothing else.
+// A database failure answers 204 so an outage never turns product pages into 404s.
+func SEOProductExistsHandler(db *database.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "public, max-age=60")
+		id, err := utils.DecodePublicID(c.Param("id"))
+		if err != nil || id > math.MaxInt32 {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		var exists bool
+		if err := db.Pool.QueryRow(c, `SELECT EXISTS(SELECT 1 FROM products WHERE id=$1 AND active=TRUE AND archived_at IS NULL)`, id).Scan(&exists); err != nil {
+			c.Header("Cache-Control", "no-store")
+			c.AbortWithStatus(http.StatusNoContent)
+			return
+		}
+		if !exists {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		c.AbortWithStatus(http.StatusNoContent)
+	}
+}
+
 func seoSummary(value string) string {
 	runes := []rune(strings.Join(strings.Fields(value), " "))
 	if len(runes) == 0 {
@@ -158,4 +218,23 @@ func seoSummary(value string) string {
 		return string(runes[:167]) + "…"
 	}
 	return string(runes)
+}
+
+// galleryImageWidths and gallerySizes mirror PRODUCT_IMAGE_WIDTHS and
+// productImageSizes("gallery") in the storefront (src/features/catalog/services/productAssets.ts).
+var galleryImageWidths = []int{240, 640, 1280, 1920}
+
+const gallerySizes = "(max-width: 900px) and (min-resolution: 1.5dppx) calc((100vw - 32px) * 0.55), (max-width: 900px) calc(100vw - 32px), (max-width: 1440px) 52vw, 720px"
+
+func setGalleryPreload(head *seoHead, imageID string) {
+	base := "/api/product-images/" + url.PathEscape(imageID) + "?w="
+	candidates := make([]string, 0, len(galleryImageWidths))
+	for _, width := range galleryImageWidths {
+		candidates = append(candidates, fmt.Sprintf("%s%d %dw", base, width, width))
+	}
+	head.PreloadHref = base + "1280"
+	head.PreloadSrcSet = strings.Join(candidates, ", ")
+	head.PreloadSizes = gallerySizes
+	head.PreloadLink = template.HTML(`<link rel="preload" as="image" href="` + html.EscapeString(head.PreloadHref) +
+		`" imagesrcset="` + html.EscapeString(head.PreloadSrcSet) + `" imagesizes="` + html.EscapeString(head.PreloadSizes) + `" fetchpriority="high">`)
 }

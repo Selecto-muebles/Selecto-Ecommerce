@@ -79,7 +79,7 @@ try {
   const { verifySigned } = await import('./scenarios.mjs');
   payments = createServer(async (request, response) => {
     if (request.method === 'GET' && /^\/checkout\/[0-9]+$/.test(request.url)) {
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<!doctype html><html lang="es"><title>Pago simulado de laboratorio</title><h1>Pago simulado</h1><p>No es una conexión real con Mobbex ni se cobran fondos.</p></html>');
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<!doctype html><html lang="es"><title>Pago simulado de laboratorio</title><h1>Pago simulado</h1><p>No es una conexión real con Mercado Pago ni se cobran fondos.</p></html>');
       return;
     }
     if (request.method !== 'POST' || request.url !== '/create-preference') { response.writeHead(404).end(); return; }

@@ -137,6 +137,7 @@ func createVolumePricingOrder(t *testing.T, pool *pgxpool.Pool, email, body stri
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/orders", bytes.NewBufferString(body))
 	c.Request.Header.Set("Content-Type", "application/json")
+	c.Request.Header.Set("Idempotency-Key", fmt.Sprintf("test-order-%d", time.Now().UnixNano()))
 	c.Set("email", email)
 	handler(c)
 	if recorder.Code != expectedStatus {

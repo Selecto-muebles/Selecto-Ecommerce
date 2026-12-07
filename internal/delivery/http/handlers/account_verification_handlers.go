@@ -82,6 +82,10 @@ func ResendVerificationHandler(db *database.DB, cfg *config.Config, notifiers ..
 			apperrors.Internal(c)
 			return
 		}
+		if throttled, err := recipientMailThrottled(c, tx, email, "verify_email"); err != nil || throttled {
+			answerThrottled(c, tx, err, "if the account requires verification, an email will be sent")
+			return
+		}
 		token, err := createAccountToken(c, tx, userID, "email_verification", emailVerificationTTL)
 		if err != nil {
 			apperrors.Internal(c)
@@ -135,6 +139,10 @@ func forgotPasswordHandler(db *database.DB, baseURL, role, eventPrefix string, n
 			apperrors.Internal(c)
 			return
 		}
+		if throttled, err := recipientMailThrottled(c, tx, email, "password_reset"); err != nil || throttled {
+			answerThrottled(c, tx, err, "if the account exists, reset instructions will be sent")
+			return
+		}
 		token, err := createAccountToken(c, tx, userID, "password_reset", passwordResetTTL)
 		if err != nil {
 			apperrors.Internal(c)
@@ -152,4 +160,15 @@ func forgotPasswordHandler(db *database.DB, baseURL, role, eventPrefix string, n
 		mailinfra.NotifyAfterCommit(c.Request.Context(), outboxID, notifiers...)
 		c.JSON(http.StatusAccepted, gin.H{"message": "if the account exists, reset instructions will be sent"})
 	}
+}
+
+// answerThrottled gives the usual 202 without sending another message when the
+// recipient already got enough of them, so the limit reveals nothing.
+func answerThrottled(c *gin.Context, tx pgx.Tx, err error, message string) {
+	if err != nil {
+		apperrors.Internal(c)
+		return
+	}
+	_ = tx.Commit(c)
+	c.JSON(http.StatusAccepted, gin.H{"message": message})
 }

@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"Selecto-Ecommerce/internal/config"
+	"Selecto-Ecommerce/internal/delivery/http/middleware"
 	"Selecto-Ecommerce/internal/infrastructure/database"
 	mailinfra "Selecto-Ecommerce/internal/infrastructure/email"
 	"Selecto-Ecommerce/internal/shared/apperrors"
@@ -113,6 +115,11 @@ func RegisterHandler(
 
 		if err != nil {
 			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "users_email_key" {
+				logger.Warn(logging.EventUserRegistrationRejected, "reason", "duplicate_email")
+				answerExistingRegistration(c, db, cfg, input.Email, notifiers...)
+				return
+			}
 			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 				logger.Warn(logging.EventUserRegistrationRejected, "reason", "duplicate_user")
 				apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, "user already exists", nil)
@@ -138,7 +145,7 @@ func RegisterHandler(
 		mailinfra.NotifyAfterCommit(c.Request.Context(), outboxID, notifiers...)
 
 		logger.Info(logging.EventUserRegistrationCompleted, "user_id", userID, "role", "user")
-		c.JSON(http.StatusOK, gin.H{"message": "user created", "verification_required": true})
+		c.JSON(http.StatusOK, registrationAccepted)
 	}
 }
 
@@ -209,6 +216,29 @@ func LoginHandler(db *database.DB, cfg *config.Config, logger *slog.Logger) gin.
 			return
 		}
 		input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+		if len(input.Email) > 254 || len(input.Password) > maxBcryptPasswordBytes {
+			spendPasswordCheck(input.Password)
+			apperrors.JSON(c, http.StatusUnauthorized, apperrors.CodeUnauthorized, "invalid credentials", nil)
+			return
+		}
+		attemptKey := loginAttemptKey(input.Email, middleware.ClientNetwork(c))
+		if remaining, err := loginLockRemaining(c, db.Pool, attemptKey); err != nil {
+			apperrors.Internal(c)
+			return
+		} else if remaining > 0 {
+			logger.Warn(logging.EventUserLoginRejected, "reason", "account_locked")
+			c.Header("Retry-After", strconv.Itoa(max(1, int(remaining.Seconds()))))
+			apperrors.JSON(c, http.StatusTooManyRequests, apperrors.CodeRateLimited, "too many failed attempts", nil)
+			return
+		}
+		rejectCredentials := func(reason string, userID int) {
+			if err := recordLoginFailure(c, db.Pool, attemptKey); err != nil {
+				apperrors.Internal(c)
+				return
+			}
+			logger.Warn(logging.EventUserLoginRejected, "reason", reason, "user_id", userID)
+			apperrors.JSON(c, http.StatusUnauthorized, apperrors.CodeUnauthorized, "invalid credentials", nil)
+		}
 
 		var storedPassword sql.NullString
 		var verifiedAt sql.NullTime
@@ -222,21 +252,23 @@ func LoginHandler(db *database.DB, cfg *config.Config, logger *slog.Logger) gin.
 			input.Email,
 		).Scan(&userID, &storedPassword, &role, &verifiedAt, &sessionVersion)
 
-		if err != nil {
-			logger.Warn(logging.EventUserLoginRejected, "reason", "invalid_credentials")
-			apperrors.JSON(c, http.StatusUnauthorized, apperrors.CodeUnauthorized, "invalid credentials", nil)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			apperrors.Internal(c)
 			return
 		}
-
-		if !storedPassword.Valid {
-			logger.Warn(logging.EventUserLoginRejected, "reason", "password_not_configured", "user_id", userID)
-			apperrors.JSON(c, http.StatusUnauthorized, apperrors.CodeUnauthorized, "invalid credentials", nil)
+		if err != nil || !storedPassword.Valid {
+			// Same cost and answer as a wrong password: no account enumeration by timing.
+			spendPasswordCheck(input.Password)
+			rejectCredentials("invalid_credentials", userID)
 			return
 		}
 		err = bcrypt.CompareHashAndPassword([]byte(storedPassword.String), []byte(input.Password))
 		if err != nil {
-			logger.Warn(logging.EventUserLoginRejected, "reason", "invalid_credentials", "user_id", userID)
-			apperrors.JSON(c, http.StatusUnauthorized, apperrors.CodeUnauthorized, "invalid credentials", nil)
+			rejectCredentials("invalid_credentials", userID)
+			return
+		}
+		if err := clearLoginFailures(c, db.Pool, input.Email); err != nil {
+			apperrors.Internal(c)
 			return
 		}
 		if role == "user" && !verifiedAt.Valid {
@@ -245,7 +277,7 @@ func LoginHandler(db *database.DB, cfg *config.Config, logger *slog.Logger) gin.
 			return
 		}
 
-		token, err := utils.GenerateTokenWithVersion(input.Email, role, sessionVersion, cfg.JWTSecret, cfg.JWTTTL)
+		token, err := utils.GenerateTokenWithVersion(input.Email, role, sessionVersion, cfg.JWTSecret, cfg.TokenTTL(role))
 		if err != nil {
 			apperrors.Internal(c)
 			return

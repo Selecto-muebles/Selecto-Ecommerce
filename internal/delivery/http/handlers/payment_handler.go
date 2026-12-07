@@ -159,6 +159,13 @@ func PaymentWebhookHandler(db *database.DB, cfg *config.Config, logger *slog.Log
 			}
 		}
 
+		// Another Mercado Pago account collected this payment: the store did not
+		// receive the money, so the order stays as it is and an operator decides.
+		if newStatus == paymentservice.StatusSellerMismatch {
+			review(paymentservice.ReviewSellerMismatch)
+			return
+		}
+
 		if currentStatus == string(domain.OrderStatusPaid) {
 			if newStatus == "paid" && storedPayment.Known() && !storedPayment.SamePayment(incomingPayment) {
 				review(paymentservice.ReviewDuplicatePayment)

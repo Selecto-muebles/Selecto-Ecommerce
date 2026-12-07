@@ -11,6 +11,11 @@ import (
 // does not load remote images.
 const emailLogoURL = "https://selectosport.com/logo-selecto.png"
 
+func present(payload map[string]any, key string) bool {
+	value, ok := payload[key]
+	return ok && value != nil && fmt.Sprint(value) != ""
+}
+
 func Render(template string, raw json.RawMessage) (string, string, error) {
 	var payload map[string]any
 	if err := json.Unmarshal(raw, &payload); err != nil {
@@ -34,7 +39,11 @@ func Render(template string, raw json.RawMessage) (string, string, error) {
 		return "Restablecé tu contraseña Selecto", wrapper(`<h2>Restablecer contraseña</h2><p>El enlace vence en 30 minutos. Si no lo pediste, ignorá este mensaje.</p>` + button("Crear nueva contraseña", value("url"))), nil
 	case "order_created":
 		content := `<h2>Orden ` + value("order_id") + ` creada</h2><p>Reservamos tus productos mientras completás el pago.</p>`
-		content += `<section style="border:1px solid #bbb;padding:16px;margin:20px 0"><p style="margin:0 0 8px;font-size:12px;text-transform:uppercase">Constancia de orden</p><p style="margin:0"><strong>Total de productos: ` + value("total") + `</strong></p><p style="margin:8px 0 0;font-size:12px;color:#666">Documento informativo. No válido como factura fiscal.</p></section>`
+		amounts := `<strong>Total de productos: ` + value("total") + `</strong>`
+		if present(payload, "shipping_fee") {
+			amounts = `Productos: ` + value("subtotal") + `<br>Envío a domicilio: ` + value("shipping_fee") + `<br><strong>Total: ` + value("total") + `</strong>`
+		}
+		content += `<section style="border:1px solid #bbb;padding:16px;margin:20px 0"><p style="margin:0 0 8px;font-size:12px;text-transform:uppercase">Constancia de orden</p><p style="margin:0">` + amounts + `</p><p style="margin:8px 0 0;font-size:12px;color:#666">Documento informativo. No válido como factura fiscal.</p></section>`
 		return "Recibimos tu orden " + value("order_id"), wrapper(content + button("Ver mi orden", value("url"))), nil
 	case "payment_status":
 		if payload["total"] != nil && fmt.Sprint(payload["total"]) != "" {
@@ -71,6 +80,9 @@ func Render(template string, raw json.RawMessage) (string, string, error) {
 		}
 		content += button("Ver detalle", value("url"))
 		return "Actualización de entrega de la orden " + value("order_id"), wrapper(content), nil
+	case "account_exists":
+		content := `<h2>Ya tenés una cuenta</h2><p>Alguien intentó crear una cuenta Selecto con este email, pero ya está registrado. Si fuiste vos, iniciá sesión (también podés entrar con Google si la creaste así) o recuperá tu contraseña.</p><p>Si no fuiste vos, ignorá este mensaje: tu cuenta no cambió.</p>`
+		return "Ya tenés una cuenta Selecto", wrapper(content + button("Iniciar sesión", value("login_url")) + button("Recuperar contraseña", value("reset_url"))), nil
 	case "newsletter_unsubscribe":
 		return "Confirmá la baja de novedades Selecto", wrapper(`<h2>Confirmá tu baja</h2><p>Recibimos una solicitud para dejar de recibir novedades comerciales. El enlace vence en 30 minutos.</p>` + button("Confirmar baja", value("url"))), nil
 	case "withdrawal_ack":

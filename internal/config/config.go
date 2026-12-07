@@ -16,6 +16,7 @@ type Config struct {
 	PaymentsIDTokenAudience   string
 	JWTSecret                 string
 	JWTTTL                    time.Duration
+	AdminJWTTTL               time.Duration
 	GoogleClientID            string
 	InternalWebhookSecret     string
 	CORSAllowedOrigins        []string
@@ -62,9 +63,45 @@ type Config struct {
 	EmailTasksDispatchTimeout time.Duration
 	// PaymentReviewAlertEmails receive an alert when an approved payment needs manual review.
 	PaymentReviewAlertEmails []string
+	// CloudRun is true when the process runs as a Cloud Run service or job.
+	CloudRun bool
+	// AppEnvConfigured is false when APP_ENV was absent or empty.
+	AppEnvConfigured bool
+}
+
+// MaxAdminJWTTTL bounds backoffice sessions: the admin is public on the internet.
+const MaxAdminJWTTTL = 8 * time.Hour
+
+// TokenTTL returns the access-token lifetime for a role. Admin tokens never
+// outlive ADMIN_JWT_TTL even when JWT_TTL is longer.
+func (c *Config) TokenTTL(role string) time.Duration {
+	if role != "admin" {
+		return c.JWTTTL
+	}
+	adminTTL := c.AdminJWTTTL
+	if adminTTL <= 0 || adminTTL > MaxAdminJWTTTL {
+		adminTTL = MaxAdminJWTTTL
+	}
+	return min(adminTTL, c.JWTTTL)
+}
+
+// validateRuntime fails closed when a deployed process does not declare its
+// environment: several controls (Secure cookies, HSTS, Origin checks, embedded
+// workers) depend on APP_ENV and silently fall back to development without it.
+func (c *Config) validateRuntime() error {
+	if !c.CloudRun {
+		return nil
+	}
+	if !c.AppEnvConfigured || c.AppEnv == "development" {
+		return errors.New("APP_ENV must be set explicitly (production or staging) on Cloud Run")
+	}
+	return nil
 }
 
 func (c *Config) Validate() error {
+	if err := c.validateRuntime(); err != nil {
+		return err
+	}
 	if err := c.validateDatabase(); err != nil {
 		return err
 	}
@@ -76,6 +113,9 @@ func (c *Config) Validate() error {
 	}
 	if c.JWTTTL <= 0 {
 		return errors.New("JWT_TTL must be positive")
+	}
+	if c.AdminJWTTTL < 0 || c.AdminJWTTTL > MaxAdminJWTTTL {
+		return errors.New("ADMIN_JWT_TTL must be positive and at most 8h")
 	}
 	if c.OrderPendingTTL <= 0 {
 		return errors.New("ORDER_PENDING_TTL must be positive")
@@ -166,6 +206,9 @@ func (c *Config) Validate() error {
 }
 
 func (c *Config) ValidateJob(name string) error {
+	if err := c.validateRuntime(); err != nil {
+		return err
+	}
 	if err := c.validateDatabase(); err != nil {
 		return err
 	}
@@ -199,6 +242,9 @@ func (c *Config) ValidateJob(name string) error {
 }
 
 func (c *Config) ValidateDatabaseCommand() error {
+	if err := c.validateRuntime(); err != nil {
+		return err
+	}
 	if err := c.validateDatabase(); err != nil {
 		return err
 	}
