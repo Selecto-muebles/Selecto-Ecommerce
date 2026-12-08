@@ -30,7 +30,7 @@ func SitemapHandler(db *database.DB, cfg *config.Config) gin.HandlerFunc {
 			base = "http://localhost:18080"
 		}
 		set := sitemapSet{Namespace: "http://www.sitemaps.org/schemas/sitemap/0.9"}
-		for _, path := range []string{"/", "/contacto", "/ayuda", "/entregas", "/posventa"} {
+		for _, path := range append([]string{"/"}, seoInfoPagePaths...) {
 			set.URLs = append(set.URLs, sitemapURL{Location: base + path})
 		}
 		// Fail closed instead of silently truncating a catalogue above one file's

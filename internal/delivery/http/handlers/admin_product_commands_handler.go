@@ -246,15 +246,21 @@ func AdminAdjustProductStockHandler(db *database.DB, logger *slog.Logger) gin.Ha
 				return
 			}
 			// "set" declares the units on hand. products.stock is what is left to
-			// sell: units held by pending orders return to it when they expire, so
-			// they are discounted here instead of being counted twice.
+			// sell, so units on hand that already belong to an order are
+			// discounted instead of being sold twice: those held by pending orders
+			// (they return to stock if the order expires) and those of paid orders
+			// still in the warehouse (no shipment yet, preparing or ready for
+			// dispatch).
 			if err := tx.QueryRow(c, `SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi
-				JOIN orders o ON o.id=oi.order_id WHERE oi.product_id=$1 AND o.status='pending'`, id).Scan(&reserved); err != nil {
+				JOIN orders o ON o.id=oi.order_id
+				LEFT JOIN shipments s ON s.order_id=o.id
+				WHERE oi.product_id=$1 AND (o.status='pending'
+				 OR (o.status='paid' AND (s.id IS NULL OR s.status IN ('preparing','ready_for_dispatch'))))`, id).Scan(&reserved); err != nil {
 				apperrors.Internal(c)
 				return
 			}
 			if *input.Quantity < reserved {
-				apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, "quantity is lower than the units reserved by pending orders", gin.H{"current_stock": before, "reserved_units": reserved})
+				apperrors.JSON(c, http.StatusConflict, apperrors.CodeConflict, "quantity is lower than the units already sold or reserved and still on hand", gin.H{"current_stock": before, "reserved_units": reserved})
 				return
 			}
 			after = *input.Quantity - reserved
