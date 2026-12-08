@@ -47,6 +47,55 @@ func TestStockSetDiscountsUnitsReservedByPendingOrders(t *testing.T) {
 	}
 }
 
+func TestStockSetDiscountsPaidUnitsStillOnHand(t *testing.T) {
+	pool := integrationPool(t)
+	ctx := context.Background()
+	// 3 units left to sell plus 2 sold and paid, still in the warehouse: 5 on hand.
+	userID, productID, orderID := seedPendingOrder(t, pool, 3, 2)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, "DELETE FROM audit_logs WHERE entity_type='product' AND entity_id=$1", productID)
+		_, _ = pool.Exec(ctx, "DELETE FROM shipments WHERE order_id=$1", orderID)
+		cleanupOrderFixture(ctx, pool, orderID, productID, userID)
+	})
+	if _, err := pool.Exec(ctx, "UPDATE orders SET status='paid' WHERE id=$1", orderID); err != nil {
+		t.Fatal(err)
+	}
+	handler := AdminAdjustProductStockHandler(&database.DB{Pool: pool}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	params := gin.Params{{Key: "id", Value: utils.EncodeID(productID)}}
+	stockAfterSet := func(quantity int) int {
+		t.Helper()
+		code, out := performAdminRequest(t, handler, http.MethodPost, "/stock", fmt.Sprintf(`{"mode":"set","quantity":%d,"reason":"conteo"}`, quantity), params)
+		if code != http.StatusOK {
+			t.Fatalf("set stock %d = %d %v", quantity, code, out)
+		}
+		var stock int
+		if err := pool.QueryRow(ctx, "SELECT stock FROM products WHERE id=$1", productID).Scan(&stock); err != nil {
+			t.Fatal(err)
+		}
+		return stock
+	}
+	// Paid without a shipment row yet.
+	if got := stockAfterSet(5); got != 3 {
+		t.Fatalf("paid order without shipment: stock = %d, want 3", got)
+	}
+	for _, status := range []string{"preparing", "ready_for_dispatch"} {
+		if _, err := pool.Exec(ctx, `INSERT INTO shipments(order_id,status) VALUES($1,$2)
+			ON CONFLICT (order_id) DO UPDATE SET status=EXCLUDED.status`, orderID, status); err != nil {
+			t.Fatal(err)
+		}
+		if got := stockAfterSet(5); got != 3 {
+			t.Fatalf("paid order %s: stock = %d, want 3", status, got)
+		}
+	}
+	// Once shipped the units left the warehouse: everything counted is for sale.
+	if _, err := pool.Exec(ctx, "UPDATE shipments SET status='shipped' WHERE order_id=$1", orderID); err != nil {
+		t.Fatal(err)
+	}
+	if got := stockAfterSet(5); got != 5 {
+		t.Fatalf("shipped order: stock = %d, want 5", got)
+	}
+}
+
 func TestCreateOrderLimitsUnpaidOrdersAndRejectsFreeProducts(t *testing.T) {
 	pool := integrationPool(t)
 	ctx := context.Background()

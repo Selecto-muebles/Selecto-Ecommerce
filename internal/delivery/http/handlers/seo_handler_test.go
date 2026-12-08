@@ -57,3 +57,25 @@ func TestGalleryPreloadMatchesTheStorefrontGallery(t *testing.T) {
 		t.Fatalf("head does not preload the gallery photo:\n%s", out.String())
 	}
 }
+
+func TestSEOInfoPagesAreIndexableAndListedOnce(t *testing.T) {
+	if len(seoInfoPagePaths) != len(seoInfoPages) {
+		t.Fatal("sitemap paths and SEO pages diverged")
+	}
+	for _, path := range seoInfoPagePaths {
+		if _, ok := seoInfoPages[path]; !ok {
+			t.Fatalf("%s is in the sitemap but has no SEO head", path)
+		}
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest("GET", "/seo/head?path="+url.QueryEscape(path), nil)
+		SEOHeadHandler(nil, &config.Config{StorefrontURL: "https://selectosport.com"})(c)
+		body := rec.Body.String()
+		if rec.Code != 200 || strings.Contains(body, "noindex") {
+			t.Fatalf("%s: status %d, body %s", path, rec.Code, body)
+		}
+		if !strings.Contains(body, `href="https://selectosport.com`+path+`"`) {
+			t.Fatalf("%s: canonical missing: %s", path, body)
+		}
+	}
+}

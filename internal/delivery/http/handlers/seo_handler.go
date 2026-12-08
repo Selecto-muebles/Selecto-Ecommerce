@@ -158,11 +158,13 @@ func resolveSEOHead(c *gin.Context, db *database.DB, page *url.URL, base string,
 		}
 		return nil
 	}
-	pages := map[string]string{"/contacto": "Contacto", "/ayuda": "Ayuda para tu compra", "/entregas": "Entregas", "/posventa": "Atención posventa"}
-	if title, ok := pages[path]; ok {
-		head.Title = title
+	if page, ok := seoInfoPages[path]; ok {
+		head.Title = page.title
 		head.Canonical = base + path
-		head.Description = title + " Selecto. Información para acompañarte antes y después de comprar."
+		head.Description = page.description
+		if head.Description == "" {
+			head.Description = page.title + " Selecto. Información para acompañarte antes y después de comprar."
+		}
 		return nil
 	}
 	// Account, payment, recovery and unknown URLs never expose query tokens or
@@ -238,3 +240,19 @@ func setGalleryPreload(head *seoHead, imageID string) {
 	head.PreloadLink = template.HTML(`<link rel="preload" as="image" href="` + html.EscapeString(head.PreloadHref) +
 		`" imagesrcset="` + html.EscapeString(head.PreloadSrcSet) + `" imagesizes="` + html.EscapeString(head.PreloadSizes) + `" fetchpriority="high">`)
 }
+
+// seoInfoPages are the indexable informational pages of the storefront. The
+// storefront nginx map and the sitemap list the same paths; descriptions match
+// what each page sets client-side so the first HTML and the SPA agree.
+var seoInfoPages = map[string]struct{ title, description string }{
+	"/contacto":                 {title: "Contacto"},
+	"/ayuda":                    {title: "Ayuda para tu compra"},
+	"/entregas":                 {title: "Entregas"},
+	"/posventa":                 {title: "Atención posventa"},
+	"/nosotros":                 {title: "Nosotros", description: "Conocé la historia de Selecto: una aventura que empezó en 2026 entre amigos, familia y ganas de entrenar."},
+	"/terminos-y-condiciones":   {title: "Términos y condiciones", description: "Términos y políticas comerciales de Selecto E-commerce."},
+	"/boton-de-arrepentimiento": {title: "Botón de arrepentimiento", description: "Registrá tu solicitud de arrepentimiento ante Selecto sin crear una cuenta."},
+}
+
+// seoInfoPagePaths lists seoInfoPages in a stable order for the sitemap.
+var seoInfoPagePaths = []string{"/contacto", "/ayuda", "/entregas", "/posventa", "/nosotros", "/terminos-y-condiciones", "/boton-de-arrepentimiento"}
