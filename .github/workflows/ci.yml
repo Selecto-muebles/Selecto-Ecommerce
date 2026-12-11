@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
       - run: go mod verify
       - name: Validar configuración segura de monitoreo
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: true
       - name: Preparar esquema commerce
         run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS commerce AUTHORIZATION selecto; ALTER ROLE selecto SET search_path TO commerce;"
