@@ -229,7 +229,11 @@ func AdminCancelOrderHandler(db *database.DB, logger *slog.Logger) gin.HandlerFu
 			apperrors.Internal(c)
 			return
 		}
-		if _, err := tx.Exec(c, "UPDATE orders SET status='cancelled', payment_status=COALESCE(payment_status, 'cancelled'), cancelled_at=NOW() WHERE id=$1", id); err != nil {
+		// Dropping the active preference marks the cancellation as deliberate: a payment
+		// approved later is parked in "Pagos en revisión" instead of reviving the order,
+		// which stays recoverable only when it expired or its payment failed. The audit
+		// row below keeps the preference.
+		if _, err := tx.Exec(c, "UPDATE orders SET status='cancelled', payment_status=COALESCE(payment_status, 'cancelled'), cancelled_at=NOW(), active_payment_preference_id=NULL, active_checkout_url=NULL WHERE id=$1", id); err != nil {
 			logger.Error(logging.EventAdminOrderCancellationFailed, "stage", "update_order", "order_id", id, "error", err)
 			apperrors.Internal(c)
 			return

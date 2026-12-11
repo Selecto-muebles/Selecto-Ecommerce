@@ -170,10 +170,17 @@ func TestAdminCancelRequiresForceWhenPaymentWasInitiated(t *testing.T) {
 		t.Fatalf("forced cancellation audit = %t/%q, %v", forced, preference, err)
 	}
 
-	// The payment started before the cancellation is approved after the stock was sold.
-	if _, err := pool.Exec(ctx, "UPDATE products SET stock=0 WHERE id=$1", productID); err != nil {
-		t.Fatalf("sell out product: %v", err)
+	var activePreference *string
+	if err := pool.QueryRow(ctx, "SELECT active_payment_preference_id FROM orders WHERE id=$1", orderID).Scan(&activePreference); err != nil || activePreference != nil {
+		t.Fatalf("active preference after forced cancel = %v, %v; want NULL", activePreference, err)
 	}
+
+	// The payment started before the cancellation is approved later, with stock still
+	// available: the order the admin cancelled on purpose is not revived.
 	code, out = deliverPaymentWebhook(t, pool, fmt.Sprintf(`{"payment_id":4001,"order_id":%q,"amount":200,"status":"paid"}`, publicID))
-	assertWebhookAnswer(t, code, out, "cancelled", "paid", "paid_stock_unavailable")
+	assertWebhookAnswer(t, code, out, "cancelled", "paid", "paid_on_cancelled_order")
+	state := readPaymentReviewState(t, pool, orderID, productID, "paid_on_cancelled_order")
+	if state.orderStatus != "cancelled" || state.reviews != 1 || state.stock != 7 {
+		t.Fatalf("state after late payment on admin-cancelled order = %+v", state)
+	}
 }
