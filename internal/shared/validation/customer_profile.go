@@ -3,6 +3,8 @@ package validation
 import (
 	"errors"
 	"strings"
+
+	"Selecto-Ecommerce/internal/domain"
 )
 
 type CustomerProfile struct {
@@ -24,7 +26,7 @@ func NormalizeCustomerProfile(profile CustomerProfile) CustomerProfile {
 		DNI:           normalizeIdentifier(profile.DNI),
 		StreetAddress: normalizeText(profile.StreetAddress),
 		StreetNumber:  normalizeIdentifier(profile.StreetNumber),
-		PostalCode:    normalizeIdentifier(profile.PostalCode),
+		PostalCode:    strings.ToUpper(normalizeIdentifier(profile.PostalCode)),
 		Province:      normalizeText(profile.Province),
 		Locality:      normalizeText(profile.Locality),
 		PhoneNumber:   normalizePhone(profile.PhoneNumber),
@@ -51,7 +53,7 @@ func (profile CustomerProfile) Validate() error {
 	if !validDigits(profile.DNI, 7, 12) {
 		return errors.New("invalid dni")
 	}
-	if !validDigits(profile.PostalCode, 4, 10) {
+	if !ValidPostalCode(profile.PostalCode) {
 		return errors.New("invalid postal code")
 	}
 	if !validPhone(profile.PhoneNumber, 8, 20) {
@@ -110,4 +112,13 @@ func validPhone(value string, minLength int, maxLength int) bool {
 		}
 	}
 	return true
+}
+
+// ValidPostalCode applies the same rule as the shipping quote
+// (domain.NormalizePostalCode): 4 digits or an Argentine CPA such as
+// C1425ABC. The profile used to accept 4 to 10 digits, so an address could be
+// quoted and then rejected by the order, or the other way around.
+func ValidPostalCode(value string) bool {
+	_, err := domain.NormalizePostalCode(value)
+	return err == nil
 }
