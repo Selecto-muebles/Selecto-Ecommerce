@@ -29,8 +29,8 @@ func TestMarketplaceOAuthCallbackForwardsOnlySignedCodeAndState(t *testing.T) {
 		if err := json.Unmarshal(body, &payload); err != nil || payload["code"] != "secretcode" || payload["state"] != state {
 			t.Errorf("invalid forwarded OAuth fields: %v", err)
 		}
-		want := "sha256=" + serviceauth.Signature(secret, request.Header.Get("X-Service-Timestamp"), body)
-		if !hmac.Equal([]byte(want), []byte(request.Header.Get("X-Service-Signature"))) {
+		want := "sha256=" + serviceauth.SignatureV2(secret, request.Method, request.URL.RequestURI(), request.Header.Get("X-Service-Timestamp"), body)
+		if !hmac.Equal([]byte(want), []byte(request.Header.Get(serviceauth.SignatureV2Header))) {
 			t.Error("OAuth callback was not signed with the internal service secret")
 		}
 		w.Header().Set("Content-Type", "application/json")
