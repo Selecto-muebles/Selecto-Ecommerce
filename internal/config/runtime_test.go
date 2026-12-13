@@ -58,3 +58,20 @@ func TestAdminTokensLastAtMostEightHours(t *testing.T) {
 		t.Fatal("ADMIN_JWT_TTL above 8h accepted")
 	}
 }
+
+func TestProductionAPIOnCloudRunRequiresEdgeSecret(t *testing.T) {
+	cfg := productionAPIConfig()
+	cfg.CloudRun = true
+	cfg.AppEnvConfigured = true
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("production API on Cloud Run started without RATE_LIMIT_EDGE_SECRET")
+	}
+	cfg.RateLimitEdgeSecret = "edge-secret-with-at-least-32-characters"
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("production API with the edge secret rejected: %v", err)
+	}
+	local := productionAPIConfig()
+	if err := local.Validate(); err != nil {
+		t.Fatalf("production config outside Cloud Run rejected: %v", err)
+	}
+}

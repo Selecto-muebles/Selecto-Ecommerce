@@ -222,7 +222,8 @@ func LoginHandler(db *database.DB, cfg *config.Config, logger *slog.Logger) gin.
 			return
 		}
 		attemptKey := loginAttemptKey(input.Email, middleware.ClientNetwork(c))
-		if remaining, err := loginLockRemaining(c, db.Pool, attemptKey); err != nil {
+		accountKey := accountAttemptKey(input.Email)
+		if remaining, err := loginLockRemaining(c, db.Pool, attemptKey, accountKey); err != nil {
 			apperrors.Internal(c)
 			return
 		} else if remaining > 0 {
@@ -232,7 +233,7 @@ func LoginHandler(db *database.DB, cfg *config.Config, logger *slog.Logger) gin.
 			return
 		}
 		rejectCredentials := func(reason string, userID int) {
-			if err := recordLoginFailure(c, db.Pool, attemptKey); err != nil {
+			if err := recordLoginFailure(c, db.Pool, attemptKey, accountKey); err != nil {
 				apperrors.Internal(c)
 				return
 			}

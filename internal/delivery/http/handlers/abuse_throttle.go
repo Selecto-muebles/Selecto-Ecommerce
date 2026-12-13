@@ -20,6 +20,11 @@ const (
 	loginFailureLimit  = 10
 	loginFailureWindow = 15 * time.Minute
 	loginLockout       = 15 * time.Minute
+	// An attack spread over many networks never reaches the per-network limit.
+	// Fifty wrong passwords for one address within 15 minutes, from any mix of
+	// networks, lock that address everywhere for 15 minutes. The owner can
+	// lift it at once by resetting the password.
+	accountFailureLimit = 50
 	// A recipient receives at most one message of a template per minute and five per hour.
 	mailPerMinute = 1
 	mailPerHour   = 5
@@ -35,23 +40,38 @@ func loginAttemptKey(email, clientNetwork string) string {
 	return strings.ToLower(email + "|" + clientNetwork)
 }
 
-// loginLockRemaining reports how long the address stays locked for the client network.
-func loginLockRemaining(ctx context.Context, db mailinfra.QueryRower, key string) (time.Duration, error) {
+// accountAttemptKey identifies the attempts against one address from every
+// network. Client networks always carry an "edge:" or "peer:" prefix, so "*"
+// never collides with one.
+func accountAttemptKey(email string) string {
+	return loginAttemptKey(email, "*")
+}
+
+// loginLockRemaining reports how long the longest of the given locks lasts.
+func loginLockRemaining(ctx context.Context, db mailinfra.QueryRower, keys ...string) (time.Duration, error) {
 	var seconds float64
 	err := db.QueryRow(ctx, `SELECT COALESCE(MAX(EXTRACT(EPOCH FROM locked_until - NOW())), 0)
-		FROM login_failures WHERE attempt_key=$1 AND locked_until > NOW()`, key).Scan(&seconds)
+		FROM login_failures WHERE attempt_key=ANY($1) AND locked_until > NOW()`, keys).Scan(&seconds)
 	return time.Duration(seconds * float64(time.Second)), err
 }
 
-// recordLoginFailure counts a failed attempt for an address and network, existing or not.
-func recordLoginFailure(ctx context.Context, db execQueryRower, key string) error {
+// recordLoginFailure counts a failed attempt for an address, existing or not,
+// both for the client network and for the address as a whole.
+func recordLoginFailure(ctx context.Context, db execQueryRower, networkKey, accountKey string) error {
+	if err := countLoginFailure(ctx, db, networkKey, loginFailureLimit); err != nil {
+		return err
+	}
+	return countLoginFailure(ctx, db, accountKey, accountFailureLimit)
+}
+
+func countLoginFailure(ctx context.Context, db execQueryRower, key string, limit int) error {
 	_, err := db.Exec(ctx, `INSERT INTO login_failures (attempt_key, failures, window_started_at) VALUES ($1, 1, NOW())
 		ON CONFLICT (attempt_key) DO UPDATE SET
 		failures = CASE WHEN login_failures.window_started_at < NOW() - make_interval(secs => $2) THEN 1 ELSE login_failures.failures + 1 END,
 		window_started_at = CASE WHEN login_failures.window_started_at < NOW() - make_interval(secs => $2) THEN NOW() ELSE login_failures.window_started_at END,
 		locked_until = CASE WHEN login_failures.window_started_at >= NOW() - make_interval(secs => $2) AND login_failures.failures + 1 >= $3
 			THEN NOW() + make_interval(secs => $4) ELSE login_failures.locked_until END`,
-		key, loginFailureWindow.Seconds(), loginFailureLimit, loginLockout.Seconds())
+		key, loginFailureWindow.Seconds(), limit, loginLockout.Seconds())
 	if err == nil && rand.IntN(100) == 0 {
 		// Occasional cleanup keeps the table bounded without a dedicated job.
 		_, err = db.Exec(ctx, `DELETE FROM login_failures WHERE window_started_at < NOW() - INTERVAL '1 day'
