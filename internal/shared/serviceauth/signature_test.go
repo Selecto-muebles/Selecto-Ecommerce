@@ -2,7 +2,6 @@ package serviceauth
 
 import (
 	"net/http/httptest"
-	"strings"
 	"testing"
 )
 
@@ -25,8 +24,8 @@ func TestAddHeadersSignsMethodAndPath(t *testing.T) {
 	if req.Header.Get(SignatureV2Header) != want {
 		t.Fatalf("v2 header = %q, want %q", req.Header.Get(SignatureV2Header), want)
 	}
-	if !strings.HasPrefix(req.Header.Get("X-Service-Signature"), "sha256=") {
-		t.Fatal("legacy signature missing during the rollout")
+	if req.Header.Get("X-Service-Signature") != "" {
+		t.Fatal("the legacy signature is still sent")
 	}
 	other := SignatureV2("shared-test-secret", "POST", "/internal/admin/marketplace/start", ts, nil)
 	if "sha256="+other == want {

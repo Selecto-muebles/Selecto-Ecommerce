@@ -2,8 +2,6 @@ package payments
 
 import (
 	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +11,7 @@ import (
 
 	checkoutservice "Selecto-Ecommerce/internal/service/checkout"
 	"Selecto-Ecommerce/internal/shared/money"
+	"Selecto-Ecommerce/internal/shared/serviceauth"
 )
 
 func TestCreatePreferenceSignsInternalRequest(t *testing.T) {
@@ -35,12 +34,8 @@ func TestCreatePreferenceSignsInternalRequest(t *testing.T) {
 			t.Fatalf("customer payload = %+v", payload.Customer)
 		}
 		timestamp := r.Header.Get("X-Service-Timestamp")
-		mac := hmac.New(sha256.New, []byte(secret))
-		mac.Write([]byte(timestamp))
-		mac.Write([]byte("."))
-		mac.Write(body)
-		want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
-		if got := r.Header.Get("X-Service-Signature"); !hmac.Equal([]byte(got), []byte(want)) {
+		want := "sha256=" + serviceauth.SignatureV2(secret, r.Method, r.URL.RequestURI(), timestamp, body)
+		if got := r.Header.Get(serviceauth.SignatureV2Header); !hmac.Equal([]byte(got), []byte(want)) {
 			t.Fatalf("signature = %q", got)
 		}
 		if r.Header.Get("X-Service-Name") != "selecto-ecommerce" || r.Header.Get("X-Request-ID") != "req-1" || r.Header.Get("X-Correlation-ID") != "corr-1" {
@@ -80,12 +75,8 @@ func TestCreateCardPaymentSignsTokenizedRequest(t *testing.T) {
 		if payload.OrderID != 17 || payload.PayerEmail != "cliente@example.com" || payload.Token != "tokenizado" || strings.Contains(string(raw), "transaction_amount") {
 			t.Fatalf("unexpected payment payload: %s", raw)
 		}
-		mac := hmac.New(sha256.New, []byte(secret))
-		mac.Write([]byte(r.Header.Get("X-Service-Timestamp")))
-		mac.Write([]byte("."))
-		mac.Write(raw)
-		want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
-		if !hmac.Equal([]byte(r.Header.Get("X-Service-Signature")), []byte(want)) {
+		want := "sha256=" + serviceauth.SignatureV2(secret, r.Method, r.URL.RequestURI(), r.Header.Get("X-Service-Timestamp"), raw)
+		if !hmac.Equal([]byte(r.Header.Get(serviceauth.SignatureV2Header)), []byte(want)) {
 			t.Fatal("invalid internal signature")
 		}
 		w.WriteHeader(http.StatusAccepted)

@@ -51,8 +51,8 @@ func TestAdminPaymentsProxyPreservesContractAndSignsRequest(t *testing.T) {
 			t.Errorf("proxied URL = %s, want payments filters preserved", r.URL.String())
 		}
 		timestamp := r.Header.Get("X-Service-Timestamp")
-		signature := r.Header.Get("X-Service-Signature")
-		want := "sha256=" + serviceauth.Signature(secret, timestamp, nil)
+		signature := r.Header.Get(serviceauth.SignatureV2Header)
+		want := "sha256=" + serviceauth.SignatureV2(secret, r.Method, r.URL.RequestURI(), timestamp, nil)
 		if timestamp == "" || !hmac.Equal([]byte(signature), []byte(want)) {
 			t.Errorf("invalid internal signature timestamp=%q signature=%q", timestamp, signature)
 		}

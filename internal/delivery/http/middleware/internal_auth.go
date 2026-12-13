@@ -17,7 +17,6 @@ import (
 
 const (
 	serviceNameHeader        = "X-Service-Name"
-	serviceSignatureHeader   = "X-Service-Signature"
 	serviceTimestampHeader   = "X-Service-Timestamp"
 	idempotencyKeyHeader     = "Idempotency-Key"
 	internalSignatureContext = "internal_signature"
@@ -66,13 +65,9 @@ func InternalWebhookAuth(secret string, maxSkew time.Duration) gin.HandlerFunc {
 			return
 		}
 
-		// With the v2 header present only v2 counts: it binds the signature to
-		// this method and path. The legacy check stays while payments rolls out.
-		expected := internalSignature(secret, timestamp, body)
-		if v2 := c.GetHeader(serviceauth.SignatureV2Header); v2 != "" {
-			signature = v2
-			expected = serviceauth.SignatureV2(secret, c.Request.Method, c.Request.URL.RequestURI(), timestamp, body)
-		}
+		// The signature binds method, path and query, so a signed request cannot
+		// be replayed against another route.
+		expected := serviceauth.SignatureV2(secret, c.Request.Method, c.Request.URL.RequestURI(), timestamp, body)
 		if !hmac.Equal([]byte(normalizeSignature(signature)), []byte(expected)) {
 			apperrors.JSON(c, http.StatusUnauthorized, apperrors.CodeInvalidSignature, "invalid internal signature", nil)
 			c.Abort()
@@ -95,10 +90,11 @@ type internalAuthHeaders struct {
 }
 
 func normalizedInternalAuthHeaders(c *gin.Context) internalAuthHeaders {
-	// Payments is the only caller and signs with X-Service-*; the X-Selecto-* and
-	// X-Destry-* aliases of the cutover are no longer accepted.
+	// Payments is the only caller and signs with X-Service-Signature-V2. The
+	// legacy X-Service-Signature (timestamp and body only) and the X-Selecto-*
+	// and X-Destry-* aliases of earlier cutovers are no longer accepted.
 	timestamp := c.GetHeader(serviceTimestampHeader)
-	signature := c.GetHeader(serviceSignatureHeader)
+	signature := c.GetHeader(serviceauth.SignatureV2Header)
 
 	return internalAuthHeaders{
 		timestamp:      timestamp,
@@ -106,10 +102,6 @@ func normalizedInternalAuthHeaders(c *gin.Context) internalAuthHeaders {
 		serviceName:    c.GetHeader(serviceNameHeader),
 		idempotencyKey: c.GetHeader(idempotencyKeyHeader),
 	}
-}
-
-func internalSignature(secret, timestamp string, body []byte) string {
-	return serviceauth.Signature(secret, timestamp, body)
 }
 
 func normalizeSignature(value string) string {

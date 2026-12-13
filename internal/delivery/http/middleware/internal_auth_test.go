@@ -2,6 +2,9 @@ package middleware
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -24,8 +27,12 @@ func TestNormalizedInternalAuthHeadersIgnoresCutoverAliases(t *testing.T) {
 	if headers := normalizedInternalAuthHeaders(context); headers.timestamp != "" || headers.signature != "" {
 		t.Fatalf("legacy headers were accepted: %+v", headers)
 	}
+	context.Request.Header.Set("X-Service-Signature", "legacy")
+	if headers := normalizedInternalAuthHeaders(context); headers.signature != "" {
+		t.Fatalf("legacy signature was accepted: %+v", headers)
+	}
 	context.Request.Header.Set(serviceTimestampHeader, "123")
-	context.Request.Header.Set(serviceSignatureHeader, "signature")
+	context.Request.Header.Set(serviceauth.SignatureV2Header, "signature")
 	if headers := normalizedInternalAuthHeaders(context); headers.timestamp != "123" || headers.signature != "signature" {
 		t.Fatalf("service headers = %+v", headers)
 	}
@@ -48,8 +55,7 @@ func TestInternalWebhookAuthBindsV2SignatureToMethodAndPath(t *testing.T) {
 	}
 	ts := strconv.FormatInt(time.Now().Unix(), 10)
 	v2 := "sha256=" + serviceauth.SignatureV2(secret, http.MethodPost, "/payments/webhook", ts, body)
-	legacy := "sha256=" + serviceauth.Signature(secret, ts, body)
-	signed := map[string]string{serviceTimestampHeader: ts, serviceSignatureHeader: legacy, serviceauth.SignatureV2Header: v2}
+	signed := map[string]string{serviceTimestampHeader: ts, serviceauth.SignatureV2Header: v2}
 	if code := call(http.MethodPost, "/payments/webhook", signed); code != http.StatusNoContent {
 		t.Fatalf("valid v2 = %d, want 204", code)
 	}
@@ -59,8 +65,11 @@ func TestInternalWebhookAuthBindsV2SignatureToMethodAndPath(t *testing.T) {
 	if code := call(http.MethodPut, "/payments/webhook", signed); code != http.StatusUnauthorized {
 		t.Fatalf("v2 replayed with another method = %d, want 401", code)
 	}
-	// During the rollout a caller without v2 (payments not yet deployed) still works.
-	if code := call(http.MethodPost, "/payments/webhook", map[string]string{serviceTimestampHeader: ts, serviceSignatureHeader: legacy}); code != http.StatusNoContent {
-		t.Fatalf("legacy only = %d, want 204", code)
+	// The legacy format, valid for any route, is no longer accepted.
+	legacy := hmac.New(sha256.New, []byte(secret))
+	legacy.Write([]byte(ts + "."))
+	legacy.Write(body)
+	if code := call(http.MethodPost, "/payments/webhook", map[string]string{serviceTimestampHeader: ts, "X-Service-Signature": "sha256=" + hex.EncodeToString(legacy.Sum(nil))}); code != http.StatusUnauthorized {
+		t.Fatalf("legacy only = %d, want 401", code)
 	}
 }

@@ -12,13 +12,15 @@ import (
 	"time"
 
 	"Selecto-Ecommerce/internal/delivery/http/middleware"
+	"Selecto-Ecommerce/internal/shared/serviceauth"
 
 	"github.com/gin-gonic/gin"
 )
 
 const (
 	serviceNameHeader      = "X-Service-Name"
-	serviceSignatureHeader = "X-Service-Signature"
+	serviceSignatureHeader = "X-Service-Signature-V2"
+	formerSignatureHeader  = "X-Service-Signature"
 	serviceTimestampHeader = "X-Service-Timestamp"
 	legacySignatureHeader  = "X-Selecto-Signature"
 	legacyTimestampHeader  = "X-Selecto-Timestamp"
@@ -37,6 +39,19 @@ func TestInternalWebhookAuthAcceptsServiceHeaders(t *testing.T) {
 
 	if resp.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want %d body=%s", resp.Code, http.StatusNoContent, resp.Body.String())
+	}
+}
+
+func TestInternalWebhookAuthRejectsFormerBodyOnlySignature(t *testing.T) {
+	resp := performInternalWebhookAuthRequest(t, authRequest{
+		setHeaders: func(req *http.Request, secret string, timestamp string, body []byte) {
+			req.Header.Set(serviceTimestampHeader, timestamp)
+			req.Header.Set(formerSignatureHeader, "sha256="+bodyOnlySignature(secret, timestamp, body))
+		},
+	})
+
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d body=%s", resp.Code, http.StatusUnauthorized, resp.Body.String())
 	}
 }
 
@@ -140,7 +155,13 @@ func performInternalWebhookAuthRequestAt(t *testing.T, timestamp string, request
 	return resp
 }
 
+// internalSignature signs the request every helper sends: POST /payments/webhook.
 func internalSignature(secret string, timestamp string, body []byte) string {
+	return serviceauth.SignatureV2(secret, http.MethodPost, "/payments/webhook", timestamp, body)
+}
+
+// bodyOnlySignature is the former format, valid for any route.
+func bodyOnlySignature(secret string, timestamp string, body []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(timestamp))
 	mac.Write([]byte("."))
