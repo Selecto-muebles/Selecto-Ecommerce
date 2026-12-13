@@ -3,8 +3,6 @@ package middleware
 import (
 	"bytes"
 	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"net/http"
 	"strconv"
@@ -12,6 +10,7 @@ import (
 	"time"
 
 	"Selecto-Ecommerce/internal/shared/apperrors"
+	"Selecto-Ecommerce/internal/shared/serviceauth"
 
 	"github.com/gin-gonic/gin"
 )
@@ -67,7 +66,13 @@ func InternalWebhookAuth(secret string, maxSkew time.Duration) gin.HandlerFunc {
 			return
 		}
 
+		// With the v2 header present only v2 counts: it binds the signature to
+		// this method and path. The legacy check stays while payments rolls out.
 		expected := internalSignature(secret, timestamp, body)
+		if v2 := c.GetHeader(serviceauth.SignatureV2Header); v2 != "" {
+			signature = v2
+			expected = serviceauth.SignatureV2(secret, c.Request.Method, c.Request.URL.RequestURI(), timestamp, body)
+		}
 		if !hmac.Equal([]byte(normalizeSignature(signature)), []byte(expected)) {
 			apperrors.JSON(c, http.StatusUnauthorized, apperrors.CodeInvalidSignature, "invalid internal signature", nil)
 			c.Abort()
@@ -104,11 +109,7 @@ func normalizedInternalAuthHeaders(c *gin.Context) internalAuthHeaders {
 }
 
 func internalSignature(secret, timestamp string, body []byte) string {
-	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte(timestamp))
-	mac.Write([]byte("."))
-	mac.Write(body)
-	return hex.EncodeToString(mac.Sum(nil))
+	return serviceauth.Signature(secret, timestamp, body)
 }
 
 func normalizeSignature(value string) string {
