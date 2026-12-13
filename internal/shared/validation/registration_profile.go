@@ -29,7 +29,7 @@ func (profile CustomerProfile) ValidateForRegistration() error {
 	if profile.DNI != "" && !validDigits(profile.DNI, 7, 12) {
 		return errors.New("invalid dni")
 	}
-	if profile.PostalCode != "" && !validDigits(profile.PostalCode, 4, 10) {
+	if profile.PostalCode != "" && !ValidPostalCode(profile.PostalCode) {
 		return errors.New("invalid postal code")
 	}
 	if profile.PhoneNumber != "" && !validPhone(profile.PhoneNumber, 8, 20) {
