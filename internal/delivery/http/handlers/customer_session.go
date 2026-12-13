@@ -141,7 +141,14 @@ func LogoutCustomerSessionHandler(db *database.DB, cfg *config.Config) gin.Handl
 			return
 		}
 		if token, err := c.Cookie(refreshCookieName(cfg)); err == nil && token != "" {
-			if _, err := db.Pool.Exec(c, "DELETE FROM customer_refresh_sessions WHERE token_hash=$1", refreshTokenHash(token)); err != nil {
+			// Bumping session_version invalidates the access token still held by
+			// the browser (and by any other device), like the admin logout does.
+			// Without it a copied token kept working for up to 12 hours.
+			if _, err := db.Pool.Exec(c, `WITH ended AS (
+					DELETE FROM customer_refresh_sessions WHERE token_hash=$1 RETURNING user_id
+				)
+				UPDATE users SET session_version=session_version+1
+				WHERE id IN (SELECT user_id FROM ended) AND role='user'`, refreshTokenHash(token)); err != nil {
 				apperrors.Internal(c)
 				return
 			}

@@ -129,6 +129,11 @@ func (c *Config) Validate() error {
 	if c.RateLimitPerMinute <= 0 {
 		return errors.New("RATE_LIMIT_PER_MINUTE must be positive")
 	}
+	if c.CloudRun && c.AppEnv == "production" && c.RateLimitEdgeSecret == "" {
+		// Without it every visitor behind the load balancer shares one rate
+		// limit and one login lockout: the API would start, but degraded.
+		return errors.New("RATE_LIMIT_EDGE_SECRET is required for the production API on Cloud Run")
+	}
 	if c.RateLimitEdgeSecret != "" && len(c.RateLimitEdgeSecret) < 32 {
 		return errors.New("RATE_LIMIT_EDGE_SECRET must contain at least 32 characters when enabled")
 	}

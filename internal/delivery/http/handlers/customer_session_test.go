@@ -100,6 +100,15 @@ func TestCustomerRefreshRotatesAndLogoutRevokes(t *testing.T) {
 	if replay := request("/auth/session/refresh", second, RefreshCustomerSessionHandler(db, cfg)); replay.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked session = %d, want 401", replay.Code)
 	}
+	// Logout also revokes the access token the browser still holds: the auth
+	// middleware rejects any token whose version is behind session_version.
+	var version int64
+	if err := pool.QueryRow(ctx, "SELECT session_version FROM users WHERE id=$1", userID).Scan(&version); err != nil || version != 1 {
+		t.Fatalf("session_version after logout = %d (%v), want 1", version, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE users SET session_version=0 WHERE id=$1", userID); err != nil {
+		t.Fatal(err)
+	}
 	newLogin := request("/login", nil, func(c *gin.Context) {
 		if err := issueCustomerRefreshSession(c, db, cfg, userID, 0); err != nil {
 			t.Fatal(err)

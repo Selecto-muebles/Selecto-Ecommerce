@@ -89,6 +89,50 @@ func TestLoginLocksAnAddressAfterRepeatedFailures(t *testing.T) {
 	}
 }
 
+func TestLoginLocksAnAddressAttackedFromManyNetworks(t *testing.T) {
+	pool := integrationPool(t)
+	ctx := context.Background()
+	email := fmt.Sprintf("distributed-%d@selecto.test", time.Now().UnixNano())
+	hash, _ := bcrypt.GenerateFromPassword([]byte("correct-password"), bcrypt.MinCost)
+	if _, err := pool.Exec(ctx, "INSERT INTO users(email,password,role,email_verified_at) VALUES($1,$2,'admin',NOW())", email, string(hash)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, "DELETE FROM login_failures WHERE starts_with(attempt_key, $1)", email+"|")
+		_, _ = pool.Exec(ctx, "DELETE FROM users WHERE email=$1", email)
+	})
+	cfg := &config.Config{JWTSecret: "isolated-test-secret-not-production", JWTTTL: time.Hour}
+	login := LoginHandler(&database.DB{Pool: pool}, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	from := func(network int, password string) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Request = httptest.NewRequest(http.MethodPost, "/login", bytes.NewBufferString(fmt.Sprintf(`{"email":%q,"password":%q}`, email, password)))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Request.RemoteAddr = fmt.Sprintf("203.0.%d.%d:4321", network/250, network%250+1)
+		login(c)
+		return recorder
+	}
+	// Each network stays below its own limit, so only the account-wide
+	// counter can stop this attack.
+	perNetwork := loginFailureLimit - 1
+	for i := 0; i < accountFailureLimit; i++ {
+		if code := from(i/perNetwork, "wrong-password").Code; code != http.StatusUnauthorized {
+			t.Fatalf("failure %d = %d, want 401", i+1, code)
+		}
+	}
+	recorder := from(500, "correct-password")
+	if recorder.Code != http.StatusTooManyRequests || recorder.Header().Get("Retry-After") == "" {
+		t.Fatalf("fresh network after a distributed attack = %d, want 429 with Retry-After", recorder.Code)
+	}
+	// A password reset lifts every lockout of the address.
+	if err := clearLoginFailures(ctx, pool, email); err != nil {
+		t.Fatal(err)
+	}
+	if code := from(500, "correct-password").Code; code != http.StatusOK {
+		t.Fatalf("after clearing the failures = %d, want 200", code)
+	}
+}
+
 func TestRegisterDoesNotRevealExistingAccountsAndMailsAreThrottled(t *testing.T) {
 	pool := integrationPool(t)
 	ctx := context.Background()
