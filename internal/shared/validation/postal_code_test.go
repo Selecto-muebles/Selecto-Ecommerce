@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"errors"
 	"testing"
 
 	"Selecto-Ecommerce/internal/domain"
@@ -25,5 +26,23 @@ func TestProfilePostalCodeMatchesShippingQuote(t *testing.T) {
 	profile := NormalizeCustomerProfile(CustomerProfile{PostalCode: " c1425 abc "})
 	if profile.PostalCode != "C1425ABC" {
 		t.Fatalf("normalized postal code = %q, want C1425ABC", profile.PostalCode)
+	}
+}
+
+func TestValidateRejectsPostalCodeFromAnotherProvince(t *testing.T) {
+	profile := NormalizeCustomerProfile(CustomerProfile{
+		FirstName: "Ana", LastName: "Pérez", DNI: "30123456", StreetAddress: "Av. Santa Fe",
+		StreetNumber: "1234", PostalCode: "1425", Province: "Córdoba", Locality: "Córdoba", PhoneNumber: "1155556666",
+	})
+	if err := profile.Validate(); !errors.Is(err, domain.ErrPostalCodeProvinceMismatch) {
+		t.Fatalf("Validate() = %v, want ErrPostalCodeProvinceMismatch", err)
+	}
+	profile.Province = "CABA"
+	if err := profile.Validate(); err != nil {
+		t.Fatalf("Validate() with the right province = %v", err)
+	}
+	registration := CustomerProfile{PostalCode: "1425", Province: "Córdoba"}
+	if err := registration.ValidateForRegistration(); !errors.Is(err, domain.ErrPostalCodeProvinceMismatch) {
+		t.Fatalf("ValidateForRegistration() = %v, want ErrPostalCodeProvinceMismatch", err)
 	}
 }

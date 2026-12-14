@@ -78,7 +78,11 @@ func (repository *OrderRepository) Create(ctx context.Context, command orderserv
 		shippingProfile = validation.NormalizeCustomerProfile(accountProfile)
 	}
 	if err := shippingProfile.Validate(); err != nil {
-		return orderservice.CreateResult{}, orderservice.InvalidShippingError{Err: err, PublicMessage: "shipping address must be valid"}
+		message := "shipping address must be valid"
+		if errors.Is(err, domain.ErrPostalCodeProvinceMismatch) {
+			message = domain.ErrPostalCodeProvinceMismatch.Error()
+		}
+		return orderservice.CreateResult{}, orderservice.InvalidShippingError{Err: err, PublicMessage: message, PostalCode: shippingProfile.PostalCode, Province: shippingProfile.Province}
 	}
 	shippingFee, err := orderShippingFee(ctx, tx, shippingProfile.PostalCode)
 	if err != nil {

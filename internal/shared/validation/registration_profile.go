@@ -4,6 +4,8 @@ import (
 	"errors"
 	"unicode"
 	"unicode/utf8"
+
+	"Selecto-Ecommerce/internal/domain"
 )
 
 // Registration establishes an account, not a shipping destination. Optional
@@ -31,6 +33,9 @@ func (profile CustomerProfile) ValidateForRegistration() error {
 	}
 	if profile.PostalCode != "" && !ValidPostalCode(profile.PostalCode) {
 		return errors.New("invalid postal code")
+	}
+	if profile.PostalCode != "" && profile.Province != "" && !domain.PostalCodeMatchesProvince(profile.PostalCode, profile.Province) {
+		return domain.ErrPostalCodeProvinceMismatch
 	}
 	if profile.PhoneNumber != "" && !validPhone(profile.PhoneNumber, 8, 20) {
 		return errors.New("invalid phone number")
