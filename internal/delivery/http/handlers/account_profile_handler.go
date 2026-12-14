@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
+	"Selecto-Ecommerce/internal/domain"
 	"Selecto-Ecommerce/internal/infrastructure/database"
 	"Selecto-Ecommerce/internal/shared/apperrors"
 	"Selecto-Ecommerce/internal/shared/validation"
@@ -20,7 +22,11 @@ func UpdateMeHandler(db *database.DB) gin.HandlerFunc {
 			return
 		}
 		profile := validation.NormalizeCustomerProfile(validation.CustomerProfile{FirstName: input.FirstName, LastName: input.LastName, DNI: input.DNI, StreetAddress: input.StreetAddress, StreetNumber: input.StreetNumber, PostalCode: input.PostalCode, Province: input.Province, Locality: input.Locality, PhoneNumber: input.PhoneNumber})
-		if profile.Validate() != nil {
+		if err := profile.Validate(); err != nil {
+			if errors.Is(err, domain.ErrPostalCodeProvinceMismatch) {
+				apperrors.BadRequest(c, err.Error())
+				return
+			}
 			apperrors.BadRequest(c, "customer profile must be valid")
 			return
 		}

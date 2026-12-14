@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"Selecto-Ecommerce/internal/domain"
 	"Selecto-Ecommerce/internal/shared/logging"
 	"Selecto-Ecommerce/internal/shared/money"
 	"Selecto-Ecommerce/internal/shared/utils"
@@ -29,9 +30,15 @@ func (err InsufficientStockError) Error() string { return "insufficient stock" }
 type InvalidShippingError struct {
 	Err           error
 	PublicMessage string
+	// PostalCode and Province are filled when the address was rejected, so
+	// the rejection can be logged without the rest of the customer's data.
+	PostalCode string
+	Province   string
 }
 
 func (err InvalidShippingError) Error() string { return err.Err.Error() }
+
+func (err InvalidShippingError) Unwrap() error { return err.Err }
 
 type ProductOptionsError struct {
 	ProductID int
@@ -130,6 +137,10 @@ func (service *Creator) Create(ctx context.Context, input CreateInput) (CreateRe
 		Email: input.Email, TermsVersion: strings.TrimSpace(input.TermsVersion), IdempotencyKey: key, RequestHash: hex.EncodeToString(digest[:]),
 		PreparedItems: prepared, ShippingProfile: shipping, ShippingProvided: input.Shipping != nil, RequestedDeliveryDate: requestedDate,
 	})
+	var invalidShipping InvalidShippingError
+	if errors.As(err, &invalidShipping) && errors.Is(err, domain.ErrPostalCodeProvinceMismatch) {
+		service.logger.Warn(logging.EventOrderPostalProvinceMismatch, "postal_code", invalidShipping.PostalCode, "province", invalidShipping.Province, "shipping_provided", input.Shipping != nil)
+	}
 	if err != nil {
 		return CreateResult{}, err
 	}

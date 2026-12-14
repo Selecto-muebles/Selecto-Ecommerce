@@ -119,7 +119,7 @@ func TestCreateOrderChargesShippingOutsideFreeZoneAndPaymentUsesTotal(t *testing
 	useStoreSettings(t, pool, `{"free_shipping_postal_ranges":[{"from":1000,"to":8999}],"out_of_zone_shipping_fee":1500.50}`)
 	email := fmt.Sprintf("shipping-fee-%d@selecto.test", time.Now().UnixNano())
 	userID := seedVolumePricingUser(t, pool, email)
-	if _, err := pool.Exec(ctx, "UPDATE users SET postal_code='9410' WHERE id=$1", userID); err != nil {
+	if _, err := pool.Exec(ctx, "UPDATE users SET postal_code='9410', province='Tierra del Fuego' WHERE id=$1", userID); err != nil {
 		t.Fatal(err)
 	}
 	var productID int

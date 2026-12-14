@@ -20,6 +20,7 @@ const (
 	EventAdminAccessRejected             = "admin_access_rejected"
 	EventStockReserved                   = "stock_reserved"
 	EventOrderCreated                    = "order_created"
+	EventOrderPostalProvinceMismatch     = "order_postal_province_mismatch"
 	EventAdminOrderCancellationFailed    = "admin_order_cancellation_failed"
 	EventAdminOrderCancellationCompleted = "admin_order_cancellation_completed"
 	EventCheckoutRejected                = "checkout_rejected"

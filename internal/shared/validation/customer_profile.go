@@ -56,6 +56,9 @@ func (profile CustomerProfile) Validate() error {
 	if !ValidPostalCode(profile.PostalCode) {
 		return errors.New("invalid postal code")
 	}
+	if !domain.PostalCodeMatchesProvince(profile.PostalCode, profile.Province) {
+		return domain.ErrPostalCodeProvinceMismatch
+	}
 	if !validPhone(profile.PhoneNumber, 8, 20) {
 		return errors.New("invalid phone number")
 	}
