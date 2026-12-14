@@ -113,12 +113,21 @@ jobs:
         with:
           context: .
           push: false
+          load: true
           tags: selecto-ecommerce:${{ github.sha }}
           build-args: |
             VERSION=${{ github.ref_name }}
             COMMIT=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Building is not enough: on 14/12/2026 an image built fine but its binary
+      # could not even start in distroless. Start it with no network and an
+      # unknown command: it must answer with its own usage error.
+      - name: Smoke-test the image starts
+        run: |
+          output="$(docker run --rm --network none selecto-ecommerce:${{ github.sha }} ci-smoke-unknown-command 2>&1 || true)"
+          echo "$output"
+          echo "$output" | grep -q '"msg":"application_configuration_invalid"'
 
   preflight:
     name: preflight
