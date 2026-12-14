@@ -29,6 +29,21 @@ func ProductImageHandler(db *database.DB) gin.HandlerFunc {
 				return
 			}
 		}
+		// f=webp asks for the same rendition encoded as WebP. It is part of the
+		// URL, not negotiated with Accept, so the CDN caches each format apart.
+		asWebP := false
+		switch c.Query("f") {
+		case "":
+		case "webp":
+			if width == 0 {
+				apperrors.BadRequest(c, "image format requires a width")
+				return
+			}
+			asWebP = true
+		default:
+			apperrors.BadRequest(c, "invalid image format")
+			return
+		}
 		var mimeType string
 		var content []byte
 		var size int
@@ -49,7 +64,7 @@ func ProductImageHandler(db *database.DB) gin.HandlerFunc {
 			return
 		}
 		if width > 0 {
-			key := imageRenditionKey{pool: db.Pool, id: id, width: width, size: size, created: created.UnixNano()}
+			key := imageRenditionKey{pool: db.Pool, id: id, width: width, size: size, created: created.UnixNano(), webp: asWebP}
 			variant, err := productRenditions.load(key, func() ([]byte, string, error) {
 				var original []byte
 				err := db.Pool.QueryRow(c, "SELECT content FROM product_images WHERE id=$1", id).Scan(&original)

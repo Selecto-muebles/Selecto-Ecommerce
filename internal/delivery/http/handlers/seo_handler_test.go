@@ -44,8 +44,8 @@ func TestSEODescriptionHasBoundedReadableUnicode(t *testing.T) {
 func TestGalleryPreloadMatchesTheStorefrontGallery(t *testing.T) {
 	head := &seoHead{}
 	setGalleryPreload(head, "1MRBE9")
-	wantSrcSet := "/api/product-images/1MRBE9?w=240 240w, /api/product-images/1MRBE9?w=640 640w, /api/product-images/1MRBE9?w=1280 1280w, /api/product-images/1MRBE9?w=1920 1920w"
-	if head.PreloadHref != "/api/product-images/1MRBE9?w=1280" || head.PreloadSrcSet != wantSrcSet || head.PreloadSizes != gallerySizes {
+	wantSrcSet := "/api/product-images/1MRBE9?w=240&f=webp 240w, /api/product-images/1MRBE9?w=640&f=webp 640w, /api/product-images/1MRBE9?w=1280&f=webp 1280w, /api/product-images/1MRBE9?w=1920&f=webp 1920w"
+	if head.PreloadHref != "/api/product-images/1MRBE9?w=1280&f=webp" || head.PreloadSrcSet != wantSrcSet || head.PreloadSizes != gallerySizes {
 		t.Fatalf("preload = %+v", head)
 	}
 	var out bytes.Buffer
@@ -53,7 +53,7 @@ func TestGalleryPreloadMatchesTheStorefrontGallery(t *testing.T) {
 	if err := seoHeadTemplate.Execute(&out, head); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), `<link rel="preload" as="image" href="/api/product-images/1MRBE9?w=1280" imagesrcset="`+wantSrcSet+`" imagesizes="`+gallerySizes+`" fetchpriority="high">`) {
+	if !strings.Contains(out.String(), `<link rel="preload" as="image" href="/api/product-images/1MRBE9?w=1280&amp;f=webp" imagesrcset="`+strings.ReplaceAll(wantSrcSet, "&", "&amp;")+`" imagesizes="`+gallerySizes+`" fetchpriority="high">`) {
 		t.Fatalf("head does not preload the gallery photo:\n%s", out.String())
 	}
 }
