@@ -226,15 +226,19 @@ func seoSummary(value string) string {
 // productImageSizes("gallery") in the storefront (src/features/catalog/services/productAssets.ts).
 var galleryImageWidths = []int{240, 640, 1280, 1920}
 
+// galleryImageFormat mirrors the format productImageURL asks for: the preload
+// must name the exact URL the gallery requests, or the photo downloads twice.
+const galleryImageFormat = "&f=webp"
+
 const gallerySizes = "(max-width: 900px) and (min-resolution: 1.5dppx) calc((100vw - 32px) * 0.55), (max-width: 900px) calc(100vw - 32px), (max-width: 1440px) 52vw, 720px"
 
 func setGalleryPreload(head *seoHead, imageID string) {
 	base := "/api/product-images/" + url.PathEscape(imageID) + "?w="
 	candidates := make([]string, 0, len(galleryImageWidths))
 	for _, width := range galleryImageWidths {
-		candidates = append(candidates, fmt.Sprintf("%s%d %dw", base, width, width))
+		candidates = append(candidates, fmt.Sprintf("%s%d%s %dw", base, width, galleryImageFormat, width))
 	}
-	head.PreloadHref = base + "1280"
+	head.PreloadHref = base + "1280" + galleryImageFormat
 	head.PreloadSrcSet = strings.Join(candidates, ", ")
 	head.PreloadSizes = gallerySizes
 	head.PreloadLink = template.HTML(`<link rel="preload" as="image" href="` + html.EscapeString(head.PreloadHref) +

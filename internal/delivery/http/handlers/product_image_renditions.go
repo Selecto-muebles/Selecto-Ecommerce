@@ -14,6 +14,7 @@ type imageRenditionKey struct {
 	pool            *pgxpool.Pool
 	id, width, size int
 	created         int64
+	webp            bool
 }
 
 type imageRendition struct {
@@ -61,12 +62,25 @@ func (cache *imageRenditionCache) load(key imageRenditionKey, fetch func() ([]by
 	if err != nil {
 		return imageRendition{}, err
 	}
-	if variant, err := editorial.PrepareRendition(content, key.width); err == nil {
+	prepare := editorial.PrepareRendition
+	if key.webp {
+		prepare = editorial.PrepareWebPRendition
+	}
+	variant, err := prepare(content, key.width)
+	if err != nil && key.webp {
+		// A WebP encoder failure must not break the photo: serve the JPEG one.
+		variant, err = editorial.PrepareRendition(content, key.width)
+	}
+	if err == nil {
 		content, mime = variant.Content, variant.MIME
 	}
 	// Unsupported/oversized originals retain their previous serving behavior.
 	digest := sha256.Sum256(content)
-	value := imageRendition{content, mime, fmt.Sprintf(`"product-%d-%d-%x"`, key.id, key.width, digest[:12])}
+	format := "img"
+	if key.webp {
+		format = "webp"
+	}
+	value := imageRendition{content, mime, fmt.Sprintf(`"product-%d-%d-%s-%x"`, key.id, key.width, format, digest[:12])}
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	if len(content) <= cache.maxBytes {
