@@ -5,50 +5,33 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"time"
 
 	"Selecto-Ecommerce/internal/infrastructure/database"
+	postgresrepo "Selecto-Ecommerce/internal/repository/postgres"
+	"Selecto-Ecommerce/internal/service/media"
 	"Selecto-Ecommerce/internal/shared/apperrors"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 )
 
-func ProductImageHandler(db *database.DB) gin.HandlerFunc {
+func ProductImageHandler(db *database.DB, libraries ...postgresrepo.MediaRepository) gin.HandlerFunc {
+	library := firstLibrary(db, libraries)
 	return func(c *gin.Context) {
 		id, table, err := productMediaIdentity(c.Param("id"))
 		if err != nil || id <= 0 {
 			apperrors.BadRequest(c, "invalid image id")
 			return
 		}
-		width := 0
-		if raw := c.Query("w"); raw != "" {
-			width, _ = strconv.Atoi(raw)
-			if width != 240 && width != 640 && width != 1280 && width != 1920 {
-				apperrors.BadRequest(c, "invalid image width")
-				return
-			}
-		}
-		// f=webp asks for the same rendition encoded as WebP. It is part of the
-		// URL, not negotiated with Accept, so the CDN caches each format apart.
-		asWebP := false
-		switch c.Query("f") {
-		case "":
-		case "webp":
-			if width == 0 {
-				apperrors.BadRequest(c, "image format requires a width")
-				return
-			}
-			asWebP = true
-		default:
-			apperrors.BadRequest(c, "invalid image format")
+		width, asWebP, ok := imageVariantQuery(c)
+		if !ok {
 			return
 		}
 		var mimeType string
 		var content []byte
 		var size int
 		var created time.Time
-		if err := db.Pool.QueryRow(c, fmt.Sprintf(`SELECT mime_type,CASE WHEN mime_type='video/mp4' OR $2::integer>0 THEN NULL ELSE content END,size_bytes,created_at FROM %s WHERE id=$1`, table), id, width).Scan(&mimeType, &content, &size, &created); err != nil {
+		if err := db.Pool.QueryRow(c, fmt.Sprintf(`SELECT mime_type,CASE WHEN mime_type='video/mp4' OR $2::integer>0 OR ($3 AND asset_id IS NOT NULL) THEN NULL ELSE content END,size_bytes,created_at FROM %s WHERE id=$1`, table), id, width, library.Enabled()).Scan(&mimeType, &content, &size, &created); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				c.Header("Cache-Control", "no-store")
 				apperrors.JSON(c, http.StatusNotFound, apperrors.CodeNotFound, "image not found", nil)
@@ -56,6 +39,24 @@ func ProductImageHandler(db *database.DB) gin.HandlerFunc {
 			}
 			apperrors.Internal(c)
 			return
+		}
+		// Once moved to the bucket the file is read from there; the copy in
+		// PostgreSQL, while it lasts, is only used without a bucket.
+		if library.Enabled() {
+			asset, err := library.AssetOfProductMedia(c, table, id)
+			if err == nil && asset.Kind == "video" {
+				c.Header("Cache-Control", immutableMediaCache)
+				serveClip(c, "product.mp4", fmt.Sprintf(`"clip-%d-%d"`, id, size), asset.SizeBytes, created, media.NewReader(c, library.Objects, asset.ObjectName, asset.SizeBytes))
+				return
+			}
+			if err == nil {
+				serveAssetImage(c, library, asset, width, asWebP, immutableMediaCache)
+				return
+			}
+			if !errors.Is(err, media.ErrNotFound) {
+				mediaError(c, err)
+				return
+			}
 		}
 		// Uploaded media is never rewritten: a new photo or clip gets a new ID.
 		c.Header("Cache-Control", immutableMediaCache)
@@ -87,4 +88,11 @@ func ProductImageHandler(db *database.DB) gin.HandlerFunc {
 		}
 		c.Data(http.StatusOK, mimeType, content)
 	}
+}
+
+func firstLibrary(db *database.DB, libraries []postgresrepo.MediaRepository) postgresrepo.MediaRepository {
+	if len(libraries) > 0 {
+		return libraries[0]
+	}
+	return postgresrepo.MediaRepository{Pool: db.Pool}
 }

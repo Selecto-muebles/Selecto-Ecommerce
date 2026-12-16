@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net/http"
 	"strings"
 	"time"
 
@@ -66,10 +65,7 @@ func (r *productVideoReader) Seek(offset int64, whence int) (int64, error) {
 }
 
 func serveProductVideo(c *gin.Context, db *database.DB, id, size int, created time.Time) {
-	c.Header("Content-Type", "video/mp4")
-	c.Header("X-Content-Type-Options", "nosniff")
-	c.Header("ETag", fmt.Sprintf(`"clip-%d-%d"`, id, size))
-	http.ServeContent(c.Writer, c.Request, "product.mp4", created, &productVideoReader{ctx: c, db: db, id: id, size: int64(size)})
+	serveClip(c, "product.mp4", fmt.Sprintf(`"clip-%d-%d"`, id, size), int64(size), created, &productVideoReader{ctx: c, db: db, id: id, size: int64(size)})
 }
 
 func productVideosByProduct(ctx context.Context, db *database.DB, ids []int) (map[int][]productImageResponse, error) {

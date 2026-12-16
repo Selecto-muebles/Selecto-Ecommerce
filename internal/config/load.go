@@ -67,6 +67,8 @@ func LoadConfig() *Config {
 		EmailTasksServiceAccount:  strings.TrimSpace(getEnv("EMAIL_TASKS_SERVICE_ACCOUNT", "")),
 		EmailTasksAudience:        strings.TrimRight(strings.TrimSpace(getEnv("EMAIL_TASKS_AUDIENCE", "")), "/"),
 		EmailTasksDispatchTimeout: getDurationEnv("EMAIL_TASKS_DISPATCH_TIMEOUT", 2*time.Second),
+		MediaBucket:               strings.TrimSpace(getEnv("MEDIA_BUCKET", "")),
+		MediaStorageEndpoint:      strings.TrimSpace(getEnv("MEDIA_STORAGE_ENDPOINT", "")),
 		PaymentReviewAlertEmails:  splitCSV(getEnv("PAYMENT_REVIEW_ALERT_EMAIL", "")),
 		// Cloud Run sets K_SERVICE for services and CLOUD_RUN_JOB for jobs.
 		CloudRun:         getEnv("K_SERVICE", "") != "" || getEnv("CLOUD_RUN_JOB", "") != "",

@@ -35,6 +35,17 @@ type Input struct {
 	Active      bool   `json:"active"`
 	Version     int    `json:"version"`
 	RemoveVideo bool   `json:"remove_video,omitempty"`
+	// Library files chosen by the admin. The store saves only the reference.
+	ImageAssetID string `json:"image_asset_id,omitempty"`
+	VideoAssetID string `json:"video_asset_id,omitempty"`
+	ImageAsset   Asset  `json:"-"`
+	VideoAsset   Asset  `json:"-"`
+}
+
+// Asset identifies a library file already validated.
+type Asset struct {
+	ID   int64
+	MIME string
 }
 
 type Slide struct {
@@ -90,7 +101,7 @@ func Save(ctx context.Context, store Store, id int, in Input, img *Image, actor 
 	if err != nil || target <= 0 {
 		return 0, ErrInvalid
 	}
-	if id == 0 && (img == nil || len(img.Content) == 0) {
+	if id == 0 && in.ImageAsset.ID == 0 && (img == nil || len(img.Content) == 0) {
 		return 0, ErrInvalid
 	}
 	if img != nil && len(img.Content) > 0 {
@@ -105,6 +116,9 @@ func Save(ctx context.Context, store Store, id int, in Input, img *Image, actor 
 		if err := PreparePoster(img); err != nil {
 			return 0, err
 		}
+	}
+	if in.VideoAsset.ID > 0 && in.RemoveVideo {
+		return 0, ErrInvalid
 	}
 	if img != nil && len(img.Video) > 0 {
 		if in.RemoveVideo || catalogservice.ValidateProductVideo(img.Video) != nil {

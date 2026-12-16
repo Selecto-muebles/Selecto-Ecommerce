@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -160,10 +162,10 @@ func parseCommand(args []string) (string, bool, error) {
 	if len(args) == 0 {
 		return "", false, nil
 	}
-	if len(args) == 2 && args[0] == "job" && (args[1] == jobs.ExpireOrders || args[1] == jobs.EmailOutbox || args[1] == jobs.LogisticsCutoff) {
+	if len(args) == 2 && args[0] == "job" && slices.Contains(jobs.Names, args[1]) {
 		return args[1], true, nil
 	}
-	return "", false, fmt.Errorf("usage: selecto-ecommerce [database migrate|database audit|job expire-orders|job email-outbox|job logistics-cutoff|serve email-outbox]")
+	return "", false, fmt.Errorf("usage: selecto-ecommerce [database migrate|database audit|job %s|serve email-outbox]", strings.Join(jobs.Names, "|job "))
 }
 
 func isEmailTaskWorkerCommand(args []string) bool {

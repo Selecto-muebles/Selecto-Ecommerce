@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"Selecto-Ecommerce/internal/infrastructure/database"
 	catalogservice "Selecto-Ecommerce/internal/service/catalog"
@@ -17,8 +15,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 )
-
-const maxProductImageBytes = 5 << 20
 
 type productImageResponse struct {
 	ID        string `json:"id"`
@@ -126,73 +122,6 @@ func replaceProductOptions(ctx context.Context, tx pgx.Tx, productID int, option
 		}
 	}
 	return nil
-}
-
-func AdminUploadProductImageHandler(db *database.DB) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		productID, ok := adminIDParam(c, "id")
-		if !ok {
-			return
-		}
-		// Relax only an authenticated media upload, not ordinary API requests.
-		_ = http.NewResponseController(c.Writer).SetReadDeadline(time.Now().Add(90 * time.Second))
-		_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(100 * time.Second))
-		if err := c.Request.ParseMultipartForm(maxProductImageBytes); err != nil {
-			apperrors.BadRequest(c, "invalid image upload")
-			return
-		}
-		defer c.Request.MultipartForm.RemoveAll()
-		file, header, err := c.Request.FormFile("image")
-		if err != nil {
-			apperrors.BadRequest(c, "image is required")
-			return
-		}
-		defer file.Close()
-		content, err := io.ReadAll(io.LimitReader(file, catalogservice.MaxVideoBytes+1))
-		if err != nil || len(content) == 0 || len(content) > catalogservice.MaxVideoBytes {
-			apperrors.BadRequest(c, "El archivo está vacío o supera los 20 MB")
-			return
-		}
-		mimeType := http.DetectContentType(content)
-		if mimeType == "video/mp4" {
-			if err := catalogservice.ValidateProductVideo(content); err != nil {
-				apperrors.BadRequest(c, err.Error())
-				return
-			}
-		} else if (mimeType != "image/jpeg" && mimeType != "image/png" && mimeType != "image/webp") || len(content) > maxProductImageBytes {
-			apperrors.BadRequest(c, "Las fotos deben ser JPEG, PNG o WebP de hasta 5 MB. Los videos, MP4 H.264 de hasta 60 segundos y 20 MB")
-			return
-		}
-		altText := strings.TrimSpace(c.PostForm("alt_text"))
-		if altText == "" {
-			altText = strings.TrimSpace(header.Filename)
-		}
-		if len(altText) > 180 {
-			apperrors.BadRequest(c, "alt_text is too long")
-			return
-		}
-		var exists bool
-		if err := db.Pool.QueryRow(c, `SELECT EXISTS(SELECT 1 FROM products WHERE id=$1)`, productID).Scan(&exists); err != nil || !exists {
-			handleAdminLookupErr(c, pgx.ErrNoRows, "product not found")
-			return
-		}
-		var id int
-		table := "product_images"
-		if mimeType == "video/mp4" {
-			table = "product_videos"
-		}
-		if err := db.Pool.QueryRow(c, fmt.Sprintf(`INSERT INTO %s (product_id,mime_type,alt_text,sort_order,content,size_bytes) VALUES ($1,$2,$3,GREATEST(COALESCE((SELECT MAX(sort_order) FROM product_images WHERE product_id=$1),-1),COALESCE((SELECT MAX(sort_order) FROM product_videos WHERE product_id=$1),-1))+1,$4,$5) RETURNING id`, table), productID, mimeType, altText, content, len(content)).Scan(&id); err != nil {
-			apperrors.Internal(c)
-			return
-		}
-		mediaID := utils.EncodeID(id)
-		if mimeType == "video/mp4" {
-			mediaID = "video-" + mediaID
-		}
-		_ = writeAudit(c, db, adminActor(c), "product_image_uploaded", "product", productID, gin.H{"image_id": mediaID, "size_bytes": len(content), "mime_type": mimeType})
-		images, _ := productImages(c, db, productID)
-		c.JSON(http.StatusCreated, images)
-	}
 }
 
 func AdminUpdateProductImageHandler(db *database.DB) gin.HandlerFunc {

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	postgresrepo "Selecto-Ecommerce/internal/repository/postgres"
 	"Selecto-Ecommerce/internal/service/catalog"
 	"Selecto-Ecommerce/internal/service/editorial"
 	"Selecto-Ecommerce/internal/shared/apperrors"
@@ -29,7 +30,7 @@ func ListCarouselHandler(store editorial.Store, public bool) gin.HandlerFunc {
 	}
 }
 
-func SaveCarouselHandler(store editorial.Store, create bool) gin.HandlerFunc {
+func SaveCarouselHandler(store editorial.Store, create bool, libraries ...postgresrepo.MediaRepository) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := 0
 		if !create {
@@ -86,6 +87,15 @@ func SaveCarouselHandler(store editorial.Store, create bool) gin.HandlerFunc {
 		}
 		// Free multipart temp storage before decoding/resizing the poster.
 		_ = c.Request.MultipartForm.RemoveAll()
+		if len(libraries) > 0 && libraries[0].Enabled() {
+			if img, err = useLibraryInCarousel(c, libraries[0], &in, img); err != nil {
+				carouselError(c, err)
+				return
+			}
+		} else if in.ImageAssetID != "" || in.VideoAssetID != "" {
+			carouselError(c, editorial.ErrInvalid)
+			return
+		}
 		saved, err := editorial.Save(c, store, id, in, img, adminActor(c))
 		if err != nil {
 			carouselError(c, err)
@@ -145,9 +155,15 @@ func CarouselImageHandler(store editorial.Store, public bool) gin.HandlerFunc {
 				cache = immutableMediaCache
 			}
 			c.Header("Cache-Control", cache)
-			c.Header("Content-Type", "video/mp4")
-			c.Header("ETag", fmt.Sprintf(`"carousel-video-%d-%d"`, id, clip.Version))
-			http.ServeContent(c.Writer, c.Request, "banner.mp4", time.Time{}, clip.Content)
+			size, err := clip.Content.Seek(0, io.SeekEnd)
+			if err == nil {
+				_, err = clip.Content.Seek(0, io.SeekStart)
+			}
+			if err != nil {
+				carouselError(c, err)
+				return
+			}
+			serveClip(c, "banner.mp4", fmt.Sprintf(`"carousel-video-%d-%d"`, id, clip.Version), size, time.Time{}, clip.Content)
 			return
 		}
 		width := 0

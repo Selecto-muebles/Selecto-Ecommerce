@@ -12,9 +12,7 @@ import (
 	"Selecto-Ecommerce/internal/infrastructure/database"
 	mailinfra "Selecto-Ecommerce/internal/infrastructure/email"
 	"Selecto-Ecommerce/internal/infrastructure/gestionar"
-	"Selecto-Ecommerce/internal/jobs"
 	"Selecto-Ecommerce/internal/repository/postgres"
-	"Selecto-Ecommerce/internal/shared/logging"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -55,6 +53,8 @@ func SetupRouter(
 		c.JSON(http.StatusOK, gin.H{"status": "ready"})
 	})
 
+	library := mediaLibrary(db, cfg, logger)
+
 	r.POST("/register", handlers.RegisterHandler(db, cfg, logger, notifiers...))
 	r.GET("/legal/terms", handlers.PublicTermsHandler(db))
 	r.POST("/consumer/withdrawals", handlers.PublicWithdrawalHandler(db, cfg, notifiers...))
@@ -76,9 +76,10 @@ func SetupRouter(
 	r.GET("/categories", handlers.ListCategoriesHandler(db, true))
 	r.GET("/store-settings", handlers.PublicStoreSettingsHandler(db))
 	r.GET("/shipping/quote", handlers.ShippingQuoteHandler(db))
-	r.GET("/product-images/:id", handlers.ProductImageHandler(db))
+	r.GET("/product-images/:id", handlers.ProductImageHandler(db, library))
+	r.GET("/media/:key", handlers.PublicMediaHandler(library))
 	r.GET("/products/:id/reviews", handlers.ListProductReviewsHandler(db))
-	carousel := postgres.CarouselStore{Pool: db.Pool}
+	carousel := postgres.CarouselStore{Pool: db.Pool, Media: library}
 	r.GET("/carousel-slides", handlers.ListCarouselHandler(carousel, true))
 	r.GET("/carousel-images/:id", handlers.CarouselImageHandler(carousel, true))
 	marketingNotifiers := []mailinfra.MarketingDispatchNotifier{}
@@ -132,8 +133,8 @@ func SetupRouter(
 	admin.PATCH("/admin/categories/:id", handlers.UpdateCategoryHandler(db))
 	admin.DELETE("/admin/categories/:id", handlers.DeleteCategoryHandler(db))
 	admin.GET("/admin/carousel-slides", handlers.ListCarouselHandler(carousel, false))
-	admin.POST("/admin/carousel-slides", handlers.SaveCarouselHandler(carousel, true))
-	admin.PATCH("/admin/carousel-slides/:id", handlers.SaveCarouselHandler(carousel, false))
+	admin.POST("/admin/carousel-slides", handlers.SaveCarouselHandler(carousel, true, library))
+	admin.PATCH("/admin/carousel-slides/:id", handlers.SaveCarouselHandler(carousel, false, library))
 	admin.DELETE("/admin/carousel-slides/:id", handlers.DeleteCarouselHandler(carousel))
 	admin.GET("/admin/carousel-slides/:id/image", handlers.CarouselImageHandler(carousel, false))
 	admin.GET("/admin/products", handlers.AdminListProductsHandler(db))
@@ -145,7 +146,7 @@ func SetupRouter(
 	admin.PATCH("/admin/products/:id/status", handlers.AdminUpdateProductStatusHandler(db, logger))
 	admin.DELETE("/admin/products/:id", handlers.AdminDeleteProductHandler(db, logger))
 	admin.POST("/admin/products/:id/stock-adjustments", handlers.AdminAdjustProductStockHandler(db, logger))
-	admin.POST("/admin/products/:id/images", handlers.AdminUploadProductImageHandler(db))
+	admin.POST("/admin/products/:id/images", handlers.AdminUploadProductImageHandler(db, library))
 	admin.PATCH("/admin/products/:id/images/:image_id", handlers.AdminUpdateProductImageHandler(db))
 	admin.DELETE("/admin/products/:id/images/:image_id", handlers.AdminDeleteProductImageHandler(db))
 	admin.GET("/admin/product-reviews", handlers.AdminOperationsListProductReviewsHandler(db))
@@ -188,6 +189,8 @@ func SetupRouter(
 	admin.POST("/admin/marketplace/start", handlers.AdminMarketplaceProxyHandler(cfg, "/internal/admin/marketplace/start"))
 	admin.POST("/admin/marketplace/activate", handlers.AdminMarketplaceProxyHandler(cfg, "/internal/admin/marketplace/activate"))
 
+	registerAdminV2(admin, db, cfg, logger, library)
+
 	admin.POST("/products", handlers.CreateProductHandler(db, logger))
 	admin.GET("/admin/metrics", handlers.GetMetricsHandler(db, logger))
 
@@ -208,25 +211,4 @@ func corsConfig(cfg *config.Config) cors.Config {
 	}
 
 	return corsCfg
-}
-
-func StartExpiredOrderWorker(ctx context.Context, db *database.DB, cfg *config.Config, logger *slog.Logger) {
-	go func() {
-		process := func() {
-			if err := jobs.Run(ctx, jobs.ExpireOrders, db, cfg, logger); err != nil {
-				logger.Error(logging.EventExpiredOrderReleaseFailed, "error", err)
-			}
-		}
-		process()
-		ticker := time.NewTicker(cfg.ReleaseWorkerInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				process()
-			}
-		}
-	}()
 }
