@@ -17,6 +17,24 @@ type CreateOrderInput struct {
 	Items           []OrderItemInput          `json:"items" binding:"required"`
 	ShippingAddress *CreateOrderShippingInput `json:"shipping_address,omitempty"`
 	TermsVersion    string                    `json:"terms_version" binding:"required"`
+	// Attribution is measurement only: it never takes part in the idempotency
+	// hash nor in the validation of the order.
+	Attribution *OrderAttributionInput `json:"attribution,omitempty"`
+}
+
+type OrderAttributionInput struct {
+	UTMSource    string `json:"utm_source"`
+	UTMMedium    string `json:"utm_medium"`
+	UTMCampaign  string `json:"utm_campaign"`
+	UTMContent   string `json:"utm_content"`
+	UTMTerm      string `json:"utm_term"`
+	UTMID        string `json:"utm_id"`
+	FBCLID       string `json:"fbclid"`
+	FBC          string `json:"fbc"`
+	FBP          string `json:"fbp"`
+	LandingPath  string `json:"landing_path"`
+	ReferrerHost string `json:"referrer_host"`
+	CapturedAt   string `json:"captured_at"`
 }
 
 type CreateOrderShippingInput struct {

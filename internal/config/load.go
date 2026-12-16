@@ -67,6 +67,7 @@ func LoadConfig() *Config {
 		EmailTasksServiceAccount:  strings.TrimSpace(getEnv("EMAIL_TASKS_SERVICE_ACCOUNT", "")),
 		EmailTasksAudience:        strings.TrimRight(strings.TrimSpace(getEnv("EMAIL_TASKS_AUDIENCE", "")), "/"),
 		EmailTasksDispatchTimeout: getDurationEnv("EMAIL_TASKS_DISPATCH_TIMEOUT", 2*time.Second),
+		Integrations:              loadIntegrations(),
 		MediaBucket:               strings.TrimSpace(getEnv("MEDIA_BUCKET", "")),
 		MediaStorageEndpoint:      strings.TrimSpace(getEnv("MEDIA_STORAGE_ENDPOINT", "")),
 		PaymentReviewAlertEmails:  splitCSV(getEnv("PAYMENT_REVIEW_ALERT_EMAIL", "")),

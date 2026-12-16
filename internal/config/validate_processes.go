@@ -36,6 +36,8 @@ func (c *Config) ValidateJob(name string) error {
 		}
 	case "logistics-cutoff":
 		// The scheduled job needs only the existing database connection.
+	case "integrations-sync":
+		return c.validateIntegrations()
 	case "media-migrate", "media-purge":
 		if c.MediaBucket == "" {
 			return errors.New("MEDIA_BUCKET is required")

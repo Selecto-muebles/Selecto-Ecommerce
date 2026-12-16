@@ -111,6 +111,9 @@ func (repository *OrderRepository) Create(ctx context.Context, command orderserv
 	if err := insertOrderItems(ctx, tx, orderID, reserved); err != nil {
 		return orderservice.CreateResult{}, err
 	}
+	if err := insertAttribution(ctx, tx, orderID, command.Attribution); err != nil {
+		return orderservice.CreateResult{}, err
+	}
 	outboxID, err := insertOrderAuditAndEmail(ctx, tx, repository.cfg, orderID, command.Email, amounts)
 	if err != nil {
 		return orderservice.CreateResult{}, err

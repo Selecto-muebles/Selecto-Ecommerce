@@ -64,6 +64,7 @@ type Config struct {
 	// MediaBucket enables the media library. Empty keeps files in PostgreSQL.
 	MediaBucket          string
 	MediaStorageEndpoint string
+	Integrations         IntegrationsConfig
 	// PaymentReviewAlertEmails receive an alert when an approved payment needs manual review.
 	PaymentReviewAlertEmails []string
 	// CloudRun is true when the process runs as a Cloud Run service or job.
@@ -173,6 +174,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.validateGestionar(); err != nil {
+		return err
+	}
+	if err := c.validateIntegrations(); err != nil {
 		return err
 	}
 	if isCloudRunURL(c.PaymentsServiceURL) && c.PaymentsIDTokenAudience == "" {

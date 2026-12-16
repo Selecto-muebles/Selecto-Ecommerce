@@ -12,6 +12,7 @@ import (
 	"Selecto-Ecommerce/internal/infrastructure/database"
 	mailinfra "Selecto-Ecommerce/internal/infrastructure/email"
 	"Selecto-Ecommerce/internal/infrastructure/gestionar"
+	"Selecto-Ecommerce/internal/integrations"
 	"Selecto-Ecommerce/internal/repository/postgres"
 
 	"github.com/gin-contrib/cors"
@@ -54,6 +55,8 @@ func SetupRouter(
 	})
 
 	library := mediaLibrary(db, cfg, logger)
+	hub := integrations.New(db.Pool, cfg, library, logger)
+	r.GET("/integrations/:provider/callback", handlers.IntegrationCallbackHandler(hub, cfg.AdminURL, logger))
 
 	r.POST("/register", handlers.RegisterHandler(db, cfg, logger, notifiers...))
 	r.GET("/legal/terms", handlers.PublicTermsHandler(db))
@@ -189,7 +192,7 @@ func SetupRouter(
 	admin.POST("/admin/marketplace/start", handlers.AdminMarketplaceProxyHandler(cfg, "/internal/admin/marketplace/start"))
 	admin.POST("/admin/marketplace/activate", handlers.AdminMarketplaceProxyHandler(cfg, "/internal/admin/marketplace/activate"))
 
-	registerAdminV2(admin, db, cfg, logger, library)
+	registerAdminV2(admin, db, cfg, logger, library, hub)
 
 	admin.POST("/products", handlers.CreateProductHandler(db, logger))
 	admin.GET("/admin/metrics", handlers.GetMetricsHandler(db, logger))

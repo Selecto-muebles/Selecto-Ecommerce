@@ -4,7 +4,7 @@ const spec = JSON.parse(
   readFileSync(new URL("../ops/api-gateway/openapi.json", import.meta.url), "utf8"),
 );
 
-const expectedPathCount = 102;
+const expectedPathCount = 122;
 const requiredMethods = new Map([
   ["/auth/session/refresh", "post"],
   ["/auth/session/logout", "post"],
@@ -63,6 +63,29 @@ const requiredMethods = new Map([
   ["/admin/store-settings", "get"],
   ["/admin/store-settings", "put"],
   ["/admin/auth/logout", "post"],
+  ["/media/{key}", "get"],
+  ["/integrations/{provider}/callback", "get"],
+  ["/admin/media", "get"],
+  ["/admin/media", "post"],
+  ["/admin/media/{id}", "get"],
+  ["/admin/media/{id}", "patch"],
+  ["/admin/media/{id}", "delete"],
+  ["/admin/media/{id}/complete", "post"],
+  ["/admin/media/{id}/replace", "post"],
+  ["/admin/integrations", "get"],
+  ["/admin/integrations/{provider}/start", "post"],
+  ["/admin/integrations/{provider}/sync", "post"],
+  ["/admin/integrations/{provider}/disconnect", "post"],
+  ["/admin/reports/channels", "get"],
+  ["/admin/reports/marketing", "get"],
+  ["/admin/mercadolibre/listings", "get"],
+  ["/admin/mercadolibre/listings/{item_id}", "put"],
+  ["/admin/products/{id}/cost", "put"],
+  ["/admin/meta/options", "get"],
+  ["/admin/meta/settings", "put"],
+  ["/admin/meta/campaigns", "get"],
+  ["/admin/meta/campaigns/{id}", "patch"],
+  ["/admin/meta/ads", "post"],
 ]);
 
 const errors = [];

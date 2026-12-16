@@ -59,7 +59,16 @@ type ShippingInput struct {
 	RequestedDeliveryDate string
 }
 
+// Attribution is where the customer came from, as their browser reported it.
+type Attribution struct {
+	UTMSource, UTMMedium, UTMCampaign, UTMContent, UTMTerm, UTMID string
+	FBCLID, FBC, FBP, LandingPath, ReferrerHost                   string
+	CapturedAt                                                    *time.Time
+	ClientIP, ClientUserAgent                                     string
+}
+
 type CreateInput struct {
+	Attribution    Attribution
 	Email          string
 	TermsVersion   string
 	IdempotencyKey string
@@ -70,6 +79,7 @@ type CreateInput struct {
 }
 
 type CreateCommand struct {
+	Attribution           Attribution
 	Email                 string
 	TermsVersion          string
 	IdempotencyKey        string
@@ -134,7 +144,8 @@ func (service *Creator) Create(ctx context.Context, input CreateInput) (CreateRe
 	}
 	digest := sha256.Sum256(input.RawRequest)
 	result, err := service.repository.Create(ctx, CreateCommand{
-		Email: input.Email, TermsVersion: strings.TrimSpace(input.TermsVersion), IdempotencyKey: key, RequestHash: hex.EncodeToString(digest[:]),
+		Attribution: input.Attribution,
+		Email:       input.Email, TermsVersion: strings.TrimSpace(input.TermsVersion), IdempotencyKey: key, RequestHash: hex.EncodeToString(digest[:]),
 		PreparedItems: prepared, ShippingProfile: shipping, ShippingProvided: input.Shipping != nil, RequestedDeliveryDate: requestedDate,
 	})
 	var invalidShipping InvalidShippingError
