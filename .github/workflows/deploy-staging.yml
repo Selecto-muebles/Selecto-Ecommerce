@@ -20,6 +20,7 @@ env:
   EMAIL_JOB: destry-email-outbox-staging
   EXPIRATION_JOB: destry-expire-orders-staging
   LOGISTICS_JOB: destry-logistics-cutoff-staging
+  INTEGRATIONS_JOB: destry-integrations-sync-staging
   EMAIL_QUEUE: destry-email-outbox-staging
 
 jobs:
@@ -134,6 +135,17 @@ jobs:
           gcloud run services update "${API_SERVICE}" --image="${EXACT_IMAGE}" --startup-probe=httpGet.path=/ready,httpGet.port=8080,periodSeconds=3,timeoutSeconds=3,failureThreshold=20 --liveness-probe=httpGet.path=/health,httpGet.port=8080,periodSeconds=30,timeoutSeconds=5,failureThreshold=3 --cpu-throttling --update-env-vars=ADMIN_URL=https://admin.selectosport.com --update-labels=application=selecto-ecommerce,source_organization=selecto-muebles --region="${REGION}" --project="${PROJECT_ID}" --quiet
           gcloud run jobs update "${EXPIRATION_JOB}" --image="${EXACT_IMAGE}" --update-labels=application=selecto-ecommerce,source_organization=selecto-muebles --region="${REGION}" --project="${PROJECT_ID}" --quiet
           gcloud run jobs update "${LOGISTICS_JOB}" --image="${EXACT_IMAGE}" --update-labels=application=selecto-ecommerce,source_organization=selecto-muebles --region="${REGION}" --project="${PROJECT_ID}" --quiet
+      # El job lo crea scripts/gcp/bootstrap_v2.sh. Antes de ese paso no existe y
+      # no hay nada que actualizar.
+      - name: Actualizar el job de integraciones si ya existe
+        env:
+          EXACT_IMAGE: ${{ steps.image.outputs.exact }}
+        run: |
+          if gcloud run jobs describe "${INTEGRATIONS_JOB}" --region="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+            gcloud run jobs update "${INTEGRATIONS_JOB}" --image="${EXACT_IMAGE}" --region="${REGION}" --project="${PROJECT_ID}" --quiet
+          else
+            echo "::notice::${INTEGRATIONS_JOB} no existe todavía o no es visible; se omite."
+          fi
       - name: Verificar digest, disponibilidad y privacidad
         env:
           EXACT_IMAGE: ${{ steps.image.outputs.exact }}

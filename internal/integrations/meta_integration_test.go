@@ -52,7 +52,7 @@ func TestMetaReportsBudgetsAndPurchases(t *testing.T) {
 				return data()
 			}
 			return data(map[string]any{"date_start": today, "ad_id": "5550001", "ad_name": "Foto", "adset_id": "4440001", "campaign_id": "3330001", "campaign_name": "Verano", "spend": "250.50", "impressions": "1000",
-				"actions": []any{map[string]any{"action_type": "purchase", "value": "2"}, map[string]any{"action_type": "omni_purchase", "value": "2"}, map[string]any{"action_type": "offsite_conversion.fb_pixel_purchase", "value": "2"}},
+				"actions":       []any{map[string]any{"action_type": "purchase", "value": "2"}, map[string]any{"action_type": "omni_purchase", "value": "2"}, map[string]any{"action_type": "offsite_conversion.fb_pixel_purchase", "value": "2"}},
 				"action_values": []any{map[string]any{"action_type": "omni_purchase", "value": "2000.00"}}})
 		case path == "/7770001/events":
 			var batch []map[string]any

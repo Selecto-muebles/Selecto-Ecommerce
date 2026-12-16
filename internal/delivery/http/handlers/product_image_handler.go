@@ -50,7 +50,7 @@ func ProductImageHandler(db *database.DB, libraries ...postgresrepo.MediaReposit
 				return
 			}
 			if err == nil {
-				serveAssetImage(c, library, asset, width, asWebP, immutableMediaCache)
+				serveAssetImage(c, library, asset, width, asWebP, immutableMediaCache, "SELECT content FROM product_images WHERE id=$1", id)
 				return
 			}
 			if !errors.Is(err, media.ErrNotFound) {

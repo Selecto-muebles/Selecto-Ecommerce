@@ -160,6 +160,11 @@ func (r CarouselStore) assetImage(ctx context.Context, id int, public bool, widt
 	}
 	content, err := r.Media.Bytes(ctx, asset)
 	if err != nil {
+		// Until the purge, PostgreSQL still holds a copy of the cover.
+		var stored bool
+		if r.Pool.QueryRow(ctx, `SELECT content IS NOT NULL FROM carousel_slides WHERE id=$1`, id).Scan(&stored) == nil && stored {
+			return editorial.Image{}, false, nil
+		}
 		return editorial.Image{}, false, err
 	}
 	img := editorial.Image{Content: content, MIME: asset.MIME, Version: version}

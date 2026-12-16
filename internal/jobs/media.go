@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"Selecto-Ecommerce/internal/config"
 	"Selecto-Ecommerce/internal/infrastructure/database"
@@ -116,7 +117,7 @@ func migrateMediaRow(ctx context.Context, library postgresrepo.MediaRepository, 
 	if detected := http.DetectContentType(content); detected != mime {
 		mime = detected
 	}
-	asset, err := media.DescribeBytes(label, mime, source.folder, label, content, "migracion-biblioteca")
+	asset, err := media.DescribeBytes(strings.ReplaceAll(label, "/", "-"), mime, source.folder, label, content, "migracion-biblioteca")
 	if err != nil {
 		return id, true, err
 	}

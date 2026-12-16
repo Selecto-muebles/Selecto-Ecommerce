@@ -91,13 +91,27 @@ func PublicMediaHandler(library postgresrepo.MediaRepository) gin.HandlerFunc {
 			serveClip(c, "video.mp4", fmt.Sprintf(`"media-%d"`, asset.ID), asset.SizeBytes, asset.CreatedAt, media.NewReader(c, library.Objects, asset.ObjectName, asset.SizeBytes))
 			return
 		}
-		serveAssetImage(c, library, asset, width, asWebP, immutableMediaCache)
+		serveAssetImage(c, library, asset, width, asWebP, immutableMediaCache, "")
 	}
 }
 
-func serveAssetImage(c *gin.Context, library postgresrepo.MediaRepository, asset media.Asset, width int, asWebP bool, cache string) {
-	if width == 0 {
+// serveAssetImage answers one photo. backup is an optional query for the copy
+// that PostgreSQL may still have.
+func serveAssetImage(c *gin.Context, library postgresrepo.MediaRepository, asset media.Asset, width int, asWebP bool, cache, backup string, args ...any) {
+	// Until the purge, PostgreSQL still holds a copy: a storage outage must not
+	// leave the store without photos.
+	read := func() ([]byte, error) {
 		content, err := library.Bytes(c, asset)
+		if err != nil && backup != "" {
+			var stored []byte
+			if library.Pool.QueryRow(c, backup, args...).Scan(&stored) == nil && len(stored) > 0 {
+				return stored, nil
+			}
+		}
+		return content, err
+	}
+	if width == 0 {
+		content, err := read()
 		if err != nil {
 			mediaError(c, err)
 			return
@@ -109,7 +123,7 @@ func serveAssetImage(c *gin.Context, library postgresrepo.MediaRepository, asset
 	}
 	key := imageRenditionKey{pool: library.Pool, id: int(asset.ID), width: width, size: int(asset.SizeBytes), created: asset.CreatedAt.UnixNano(), webp: asWebP}
 	variant, err := assetRenditions.load(key, func() ([]byte, string, error) {
-		content, err := library.Bytes(c, asset)
+		content, err := read()
 		return content, asset.MIME, err
 	})
 	if err != nil {

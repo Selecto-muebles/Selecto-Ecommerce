@@ -242,6 +242,15 @@ func TestMediaJobsMoveBytesOutOfPostgresWithoutChangingThem(t *testing.T) {
 			t.Fatalf("migrate: %v, stored %d", err, stored())
 		}
 	}
+	// While the database keeps its copy, a storage outage does not hide photos.
+	saved := lab.bucket.Objects
+	lab.bucket.Objects = map[string][]byte{}
+	for _, path := range []string{"/product-images/" + utils.EncodeID(imageID), fmt.Sprintf("/carousel-images/%d", slideID)} {
+		if w, _ := lab.call("GET", path, ""); w.Code != 200 || w.Body.Len() == 0 {
+			t.Fatalf("%s without storage: %d", path, w.Code)
+		}
+	}
+	lab.bucket.Objects = saved
 	// A damaged copy blocks the purge of that row.
 	var object string
 	if err := lab.pool.QueryRow(ctx, `SELECT a.object_name FROM product_images i JOIN media_assets a ON a.id=i.asset_id WHERE i.id=$1`, imageID).Scan(&object); err != nil {
