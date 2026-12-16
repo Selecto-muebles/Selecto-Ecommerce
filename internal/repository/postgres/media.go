@@ -114,12 +114,13 @@ func (r MediaRepository) Describe(ctx context.Context, a media.Asset) error {
 	return err
 }
 
-// Delete removes the record first. The foreign keys are the last guard: an asset
+// Delete removes the record first. PostgreSQL 18 reports RESTRICT as 23001 and
+// earlier versions as 23503. The foreign keys are the last guard: an asset
 // that a page shows cannot be deleted, even if it was attached a moment ago.
 func (r MediaRepository) Delete(ctx context.Context, a media.Asset) error {
 	tag, err := r.Pool.Exec(ctx, `DELETE FROM media_assets WHERE id=$1`, a.ID)
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+	if errors.As(err, &pgErr) && (pgErr.Code == "23503" || pgErr.Code == "23001") {
 		return media.ErrInUse
 	}
 	if err != nil {
