@@ -112,15 +112,19 @@ func handleCreateOrderError(c *gin.Context, err error) {
 }
 
 // orderAttribution keeps bounded text and drops anything malformed: a bad
-// campaign link must never stop a purchase.
+// campaign link must never stop a purchase. Without consent nothing that
+// identifies the visitor to Meta is stored, so the sale is never reported.
 func orderAttribution(c *gin.Context, input *OrderAttributionInput, now time.Time) orderservice.Attribution {
-	out := orderservice.Attribution{ClientIP: middleware.ClientAddress(c), ClientUserAgent: boundedText(c.Request.UserAgent(), 500)}
+	out := orderservice.Attribution{}
 	if input == nil {
 		return out
 	}
+	if input.AdsConsent {
+		out.ClientIP, out.ClientUserAgent = middleware.ClientAddress(c), boundedText(c.Request.UserAgent(), 500)
+		out.FBCLID, out.FBC, out.FBP = boundedText(input.FBCLID, 500), boundedText(input.FBC, 560), boundedText(input.FBP, 255)
+	}
 	out.UTMSource, out.UTMMedium, out.UTMCampaign = boundedText(input.UTMSource, 255), boundedText(input.UTMMedium, 255), boundedText(input.UTMCampaign, 255)
 	out.UTMContent, out.UTMTerm, out.UTMID = boundedText(input.UTMContent, 255), boundedText(input.UTMTerm, 255), boundedText(input.UTMID, 255)
-	out.FBCLID, out.FBC, out.FBP = boundedText(input.FBCLID, 500), boundedText(input.FBC, 560), boundedText(input.FBP, 255)
 	out.LandingPath, out.ReferrerHost = boundedText(input.LandingPath, 255), boundedText(input.ReferrerHost, 255)
 	if captured, err := time.Parse(time.RFC3339, input.CapturedAt); err == nil && captured.Before(now.Add(time.Hour)) && captured.After(now.AddDate(0, 0, -90)) {
 		out.CapturedAt = &captured

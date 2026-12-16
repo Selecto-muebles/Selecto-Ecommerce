@@ -80,6 +80,22 @@ func TestMetaReportsBudgetsAndPurchases(t *testing.T) {
 	if _, err := hub.SaveMetaSettings(ctx, MetaSettings{AdAccountID: "act_11111"}, "hub@selecto.test"); !errors.Is(err, ErrOtherAdAccount) {
 		t.Fatalf("a foreign account was accepted: %v", err)
 	}
+	// The date of a previous import only stays while the ad account is the same.
+	for _, step := range []struct {
+		previous string
+		keeps    bool
+	}{{"act_99999", true}, {"act_11111", false}} {
+		if _, err := hub.Pool.Exec(ctx, `UPDATE integration_connections SET last_sync_at=NOW(),settings=jsonb_set(settings,'{ad_account_id}',to_jsonb($1::TEXT)) WHERE provider='meta'`, step.previous); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hub.SaveMetaSettings(ctx, settings, "hub@selecto.test"); err != nil {
+			t.Fatal(err)
+		}
+		var kept bool
+		if err := hub.Pool.QueryRow(ctx, `SELECT last_sync_at IS NOT NULL FROM integration_connections WHERE provider='meta'`).Scan(&kept); err != nil || kept != step.keeps {
+			t.Fatalf("after %s the import date kept=%v, want %v (%v)", step.previous, kept, step.keeps, err)
+		}
+	}
 	_, _ = hub.Pool.Exec(ctx, `UPDATE orders SET paid_at=NOW()-INTERVAL '1 hour' WHERE id=$1`, before)
 	order := paidWebOrder(t, hub, "3330001", "Mozilla/5.0")
 	blocked := paidWebOrder(t, hub, "sin-datos", "")
