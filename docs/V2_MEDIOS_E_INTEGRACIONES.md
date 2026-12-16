@@ -55,6 +55,8 @@ Se crea en developers.facebook.com, de tipo Empresa, con Marketing API y Login.
 - Meta informa la misma compra con varios nombres: se usa el primero, nunca la suma.
 - Un dato que no se informó es NULL y se muestra «Sin dato», nunca 0.
 - El aviso de compra usa `purchase-<id público>`, igual que el píxel de la tienda.
+- IP, navegador e identificadores de Meta se guardan solo si el comprador aceptó
+  las cookies de publicidad (`ads_consent`). Sin eso, la compra no se avisa a Meta.
 - La IP y el navegador del comprador se borran al avisar la compra o a los 8 días.
 - Subir presupuestos, activar o crear anuncios respeta el tope de Integraciones;
   todo se crea en pausa y queda en auditoría antes de enviarse.

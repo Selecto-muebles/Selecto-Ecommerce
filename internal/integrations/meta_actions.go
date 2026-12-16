@@ -91,7 +91,9 @@ func (h *Hub) SaveMetaSettings(ctx context.Context, next MetaSettings, actor str
 		return next, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE integration_connections SET settings=$1,updated_at=NOW() WHERE provider='meta'`, encoded); err != nil {
+	// With another ad account nothing is imported yet: the old date would make
+	// the report show zeros as if they were real.
+	if _, err := tx.Exec(ctx, `UPDATE integration_connections SET settings=$1,last_sync_at=CASE WHEN $2 THEN last_sync_at END,updated_at=NOW() WHERE provider='meta'`, encoded, previous.AdAccountID == next.AdAccountID); err != nil {
 		return next, err
 	}
 	if err := audit(ctx, tx, actor, "meta_settings_updated", map[string]any{"before": previous, "after": next}); err != nil {

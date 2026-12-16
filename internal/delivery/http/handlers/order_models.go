@@ -35,6 +35,8 @@ type OrderAttributionInput struct {
 	LandingPath  string `json:"landing_path"`
 	ReferrerHost string `json:"referrer_host"`
 	CapturedAt   string `json:"captured_at"`
+	// AdsConsent is true only when the customer accepted advertising cookies.
+	AdsConsent bool `json:"ads_consent"`
 }
 
 type CreateOrderShippingInput struct {
