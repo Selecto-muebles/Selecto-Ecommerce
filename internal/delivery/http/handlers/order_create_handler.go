@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"Selecto-Ecommerce/internal/config"
+	"Selecto-Ecommerce/internal/delivery/http/middleware"
 	"Selecto-Ecommerce/internal/infrastructure/database"
 	mailinfra "Selecto-Ecommerce/internal/infrastructure/email"
 	postgresrepo "Selecto-Ecommerce/internal/repository/postgres"
@@ -29,6 +31,8 @@ func CreateOrderHandler(db *database.DB, cfg *config.Config, logger *slog.Logger
 			apperrors.BadRequest(c, "invalid input")
 			return
 		}
+		attribution := orderAttribution(c, input.Attribution, time.Now())
+		input.Attribution = nil
 		rawRequest, err := json.Marshal(input)
 		if err != nil {
 			apperrors.BadRequest(c, "invalid input")
@@ -36,7 +40,7 @@ func CreateOrderHandler(db *database.DB, cfg *config.Config, logger *slog.Logger
 		}
 		result, err := creator.Create(c, orderservice.CreateInput{
 			Email: fmt.Sprint(c.MustGet("email")), IdempotencyKey: c.GetHeader("Idempotency-Key"), RawRequest: rawRequest,
-			TermsVersion: input.TermsVersion,
+			TermsVersion: input.TermsVersion, Attribution: attribution,
 			Items: collection.Map(input.Items, func(item OrderItemInput) orderservice.Item {
 				return orderservice.Item{ProductID: item.ProductID.Int(), Quantity: item.Quantity, SelectedOptions: item.SelectedOptions}
 			}),
@@ -105,4 +109,34 @@ func handleCreateOrderError(c *gin.Context, err error) {
 	default:
 		apperrors.Internal(c)
 	}
+}
+
+// orderAttribution keeps bounded text and drops anything malformed: a bad
+// campaign link must never stop a purchase.
+func orderAttribution(c *gin.Context, input *OrderAttributionInput, now time.Time) orderservice.Attribution {
+	out := orderservice.Attribution{ClientIP: middleware.ClientAddress(c), ClientUserAgent: boundedText(c.Request.UserAgent(), 500)}
+	if input == nil {
+		return out
+	}
+	out.UTMSource, out.UTMMedium, out.UTMCampaign = boundedText(input.UTMSource, 255), boundedText(input.UTMMedium, 255), boundedText(input.UTMCampaign, 255)
+	out.UTMContent, out.UTMTerm, out.UTMID = boundedText(input.UTMContent, 255), boundedText(input.UTMTerm, 255), boundedText(input.UTMID, 255)
+	out.FBCLID, out.FBC, out.FBP = boundedText(input.FBCLID, 500), boundedText(input.FBC, 560), boundedText(input.FBP, 255)
+	out.LandingPath, out.ReferrerHost = boundedText(input.LandingPath, 255), boundedText(input.ReferrerHost, 255)
+	if captured, err := time.Parse(time.RFC3339, input.CapturedAt); err == nil && captured.Before(now.Add(time.Hour)) && captured.After(now.AddDate(0, 0, -90)) {
+		out.CapturedAt = &captured
+	}
+	return out
+}
+
+func boundedText(value string, limit int) string {
+	value = strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(value))
+	if runes := []rune(value); len(runes) > limit {
+		return string(runes[:limit])
+	}
+	return value
 }

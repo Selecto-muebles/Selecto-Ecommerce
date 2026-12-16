@@ -46,6 +46,14 @@ var requiredCommerceColumns = map[string][]string{
 	"email_outbox":                  {"id", "event_key", "recipient", "template", "payload", "status", "attempts", "next_attempt_at", "locked_at", "sent_at", "last_error", "created_at", "updated_at"},
 	"marketing_subscriptions":       {"id", "email", "status", "source", "consent_at", "unsubscribed_at", "created_at", "updated_at"},
 	"login_failures":                {"attempt_key", "failures", "window_started_at", "locked_until"},
+	"media_assets":                  {"id", "public_key", "object_name", "kind", "mime_type", "status", "folder", "tags", "sha256"},
+	"order_attribution":             {"order_id", "utm_source", "utm_campaign", "fbclid", "client_ip", "client_user_agent"},
+	"integration_connections":       {"provider", "status", "external_id", "encrypted_access", "encrypted_refresh", "expires_at", "settings", "sync_state"},
+	"ml_orders":                     {"id", "seller_id", "status", "sold_at", "total_cents", "shipping_id"},
+	"ml_order_items":                {"order_id", "line", "item_id", "variation_id", "fee_cents"},
+	"product_costs":                 {"product_id", "cost_cents"},
+	"meta_purchase_events":          {"order_id", "status", "attempts"},
+	"meta_insights_daily":           {"ad_account_id", "day", "ad_id", "spend_cents", "purchases"},
 	"store_settings":                {"id", "support_email", "support_whatsapp", "support_hours", "delivery_timing", "free_shipping_postal_ranges", "out_of_zone_shipping_fee", "updated_at", "updated_by"},
 }
 

@@ -32,6 +32,13 @@ func insertOrder(ctx context.Context, tx pgx.Tx, cfg *config.Config, userID int,
 	return orderID, err
 }
 
+func insertAttribution(ctx context.Context, tx pgx.Tx, orderID int, a orderservice.Attribution) error {
+	_, err := tx.Exec(ctx, `INSERT INTO order_attribution(order_id,utm_source,utm_medium,utm_campaign,utm_content,utm_term,utm_id,fbclid,fbc,fbp,landing_path,referrer_host,captured_at,client_ip,client_user_agent)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, orderID, a.UTMSource, a.UTMMedium, a.UTMCampaign, a.UTMContent, a.UTMTerm, a.UTMID,
+		a.FBCLID, a.FBC, a.FBP, a.LandingPath, a.ReferrerHost, a.CapturedAt, a.ClientIP, a.ClientUserAgent)
+	return err
+}
+
 func insertShippingAddress(ctx context.Context, tx pgx.Tx, orderID int, profile validation.CustomerProfile, command orderservice.CreateCommand) error {
 	_, err := tx.Exec(ctx, `INSERT INTO order_shipping_addresses (
 		order_id, recipient_first_name, recipient_last_name, dni, street_address, street_number,

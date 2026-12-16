@@ -1,8 +1,10 @@
 package catalog
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
+	"io"
 	"net/http"
 )
 
@@ -55,25 +57,47 @@ func childBox(data []byte, kind string) ([]byte, bool) {
 	return nil, false
 }
 
+// VideoInfo describes a playable clip.
+type VideoInfo struct{ Width, Height, DurationMS int }
+
+// ValidateProductVideo checks a clip that is already in memory.
 func ValidateProductVideo(data []byte) error {
-	if len(data) == 0 || len(data) > MaxVideoBytes || http.DetectContentType(data) != "video/mp4" {
-		return ErrVideo
+	_, err := InspectVideo(bytes.NewReader(data), int64(len(data)), MaxVideoBytes, MaxVideoSeconds)
+	return err
+}
+
+// InspectVideo reads only the headers and the moov box, so a large clip in the
+// bucket can be checked without downloading it.
+func InspectVideo(source io.ReaderAt, size, maxBytes int64, maxSeconds uint64) (VideoInfo, error) {
+	head := make([]byte, min(size, 512))
+	if size <= 0 || size > maxBytes {
+		return VideoInfo{}, ErrVideo
 	}
-	mdat, ok := childBox(data, "mdat")
-	if !ok || len(mdat) == 0 {
-		return ErrVideo
+	if n, err := source.ReadAt(head, 0); n != len(head) && err != nil {
+		return VideoInfo{}, err
 	}
-	moov, ok := childBox(data, "moov")
-	if !ok {
-		return ErrVideo
+	if http.DetectContentType(head) != "video/mp4" {
+		return VideoInfo{}, ErrVideo
 	}
+	moov, err := topLevelMoov(source, size)
+	if err != nil {
+		return VideoInfo{}, err
+	}
+	return inspectMoov(moov, maxSeconds)
+}
+
+func inspectMoov(moov []byte, maxSeconds uint64) (VideoInfo, error) {
+	info := VideoInfo{}
 	mvhd, ok := childBox(moov, "mvhd")
-	if !ok || !validVideoDuration(mvhd) {
-		return ErrVideo
+	if !ok {
+		return info, ErrVideo
+	}
+	if info.DurationMS, ok = videoDuration(mvhd, maxSeconds); !ok {
+		return info, ErrVideo
 	}
 	tracks, ok := mp4Boxes(moov)
 	if !ok {
-		return ErrVideo
+		return info, ErrVideo
 	}
 	video := false
 	for _, track := range tracks {
@@ -82,11 +106,11 @@ func ValidateProductVideo(data []byte) error {
 		}
 		mdia, ok := childBox(track.data, "mdia")
 		if !ok {
-			return ErrVideo
+			return info, ErrVideo
 		}
 		hdlr, ok := childBox(mdia, "hdlr")
 		if !ok || len(hdlr) < 12 {
-			return ErrVideo
+			return info, ErrVideo
 		}
 		kind := string(hdlr[8:12])
 		if kind != "vide" && kind != "soun" {
@@ -96,36 +120,36 @@ func ValidateProductVideo(data []byte) error {
 		stbl, _ := childBox(minf, "stbl")
 		stsd, ok := childBox(stbl, "stsd")
 		if !ok || len(stsd) < 8 || binary.BigEndian.Uint32(stsd[4:8]) != 1 {
-			return ErrVideo
+			return info, ErrVideo
 		}
 		entries, ok := mp4Boxes(stsd[8:])
 		if !ok || len(entries) != 1 {
-			return ErrVideo
+			return info, ErrVideo
 		}
 		entry := entries[0]
 		if kind == "soun" {
 			if entry.kind != "mp4a" {
-				return ErrVideo
+				return info, ErrVideo
 			}
 			continue
 		}
 		if (entry.kind != "avc1" && entry.kind != "avc3") || len(entry.data) < 78 {
-			return ErrVideo
+			return info, ErrVideo
 		}
 		width, height := binary.BigEndian.Uint16(entry.data[24:26]), binary.BigEndian.Uint16(entry.data[26:28])
 		avc, ok := childBox(entry.data[78:], "avcC")
 		if width == 0 || height == 0 || width > 4096 || height > 4096 || !ok || len(avc) < 7 || avc[0] != 1 {
-			return ErrVideo
+			return info, ErrVideo
 		}
-		video = true
+		video, info.Width, info.Height = true, int(width), int(height)
 	}
 	if !video {
-		return ErrVideo
+		return info, ErrVideo
 	}
-	return nil
+	return info, nil
 }
 
-func validVideoDuration(mvhd []byte) bool {
+func videoDuration(mvhd []byte, maxSeconds uint64) (int, bool) {
 	var scale uint32
 	var duration uint64
 	if len(mvhd) >= 20 && mvhd[0] == 0 {
@@ -133,5 +157,8 @@ func validVideoDuration(mvhd []byte) bool {
 	} else if len(mvhd) >= 32 && mvhd[0] == 1 {
 		scale, duration = binary.BigEndian.Uint32(mvhd[20:24]), binary.BigEndian.Uint64(mvhd[24:32])
 	}
-	return scale > 0 && duration > 0 && duration <= uint64(scale)*MaxVideoSeconds
+	if scale == 0 || duration == 0 || duration > uint64(scale)*maxSeconds {
+		return 0, false
+	}
+	return int(duration * 1000 / uint64(scale)), true
 }

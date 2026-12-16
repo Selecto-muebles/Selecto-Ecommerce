@@ -10,7 +10,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type CarouselStore struct{ Pool *pgxpool.Pool }
+type CarouselStore struct {
+	Pool  *pgxpool.Pool
+	Media MediaRepository
+}
 
 const carouselJoins = ` FROM carousel_slides s LEFT JOIN products p ON p.id=s.product_id LEFT JOIN categories c ON c.id=s.category_id `
 const carouselAvailable = `((s.target_kind='product' AND COALESCE(p.active,FALSE) AND p.archived_at IS NULL) OR
@@ -19,7 +22,7 @@ const carouselAvailable = `((s.target_kind='product' AND COALESCE(p.active,FALSE
 func (r CarouselStore) List(ctx context.Context, public bool) ([]editorial.Slide, error) {
 	rows, err := r.Pool.Query(ctx, `SELECT s.id,s.title,s.subtitle,s.alt_text,s.cta_label,s.target_kind,
  COALESCE(s.product_id,s.category_id,0),s.sort_order,s.active,s.version,`+carouselAvailable+`,
- COALESCE(p.name,c.name,''),COALESCE(c.slug,''),EXISTS(SELECT 1 FROM carousel_media m WHERE m.slide_id=s.id AND m.video_content IS NOT NULL)`+carouselJoins+`WHERE NOT $1 OR (s.active AND `+carouselAvailable+`) ORDER BY s.sort_order,s.id LIMIT 20`, public)
+ COALESCE(p.name,c.name,''),COALESCE(c.slug,''),s.video_asset_id IS NOT NULL OR EXISTS(SELECT 1 FROM carousel_media m WHERE m.slide_id=s.id AND m.video_content IS NOT NULL)`+carouselJoins+`WHERE NOT $1 OR (s.active AND `+carouselAvailable+`) ORDER BY s.sort_order,s.id LIMIT 20`, public)
 	if err != nil {
 		return nil, err
 	}
@@ -49,6 +52,9 @@ func (r CarouselStore) List(ctx context.Context, public bool) ([]editorial.Slide
 }
 
 func (r CarouselStore) Image(ctx context.Context, id int, public bool) (editorial.Image, error) {
+	if img, found, err := r.assetImage(ctx, id, public, 0); found || err != nil {
+		return img, err
+	}
 	var img editorial.Image
 	err := r.Pool.QueryRow(ctx, `SELECT s.content,s.mime_type,s.version`+carouselJoins+`WHERE s.id=$1 AND (NOT $2 OR (s.active AND `+carouselAvailable+`))`, id, public).Scan(&img.Content, &img.MIME, &img.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -111,12 +117,18 @@ func (r CarouselStore) Save(ctx context.Context, id int, in editorial.Input, tar
 	if img != nil {
 		content, mime = img.Content, img.MIME
 	}
+	if in.ImageAsset.ID > 0 {
+		content, mime = nil, in.ImageAsset.MIME
+	}
 	if id == 0 {
-		err = tx.QueryRow(ctx, `INSERT INTO carousel_slides(title,subtitle,alt_text,cta_label,target_kind,product_id,category_id,sort_order,active,content,mime_type)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, in.Title, in.Subtitle, in.AltText, in.CTALabel, in.TargetKind, productID, categoryID, in.SortOrder, in.Active, content, mime).Scan(&id)
+		err = tx.QueryRow(ctx, `INSERT INTO carousel_slides(title,subtitle,alt_text,cta_label,target_kind,product_id,category_id,sort_order,active,content,mime_type,image_asset_id,video_asset_id)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12::BIGINT,0),NULLIF($13::BIGINT,0)) RETURNING id`, in.Title, in.Subtitle, in.AltText, in.CTALabel, in.TargetKind, productID, categoryID, in.SortOrder, in.Active, content, mime, in.ImageAsset.ID, in.VideoAsset.ID).Scan(&id)
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE carousel_slides SET title=$2,subtitle=$3,alt_text=$4,cta_label=$5,target_kind=$6,product_id=$7,category_id=$8,sort_order=$9,active=$10,
-   content=COALESCE($11,content),mime_type=CASE WHEN $11::bytea IS NULL THEN mime_type ELSE $12 END,version=version+1,updated_at=NOW() WHERE id=$1`, id, in.Title, in.Subtitle, in.AltText, in.CTALabel, in.TargetKind, productID, categoryID, in.SortOrder, in.Active, content, mime)
+   content=CASE WHEN $13::BIGINT>0 THEN NULL ELSE COALESCE($11,content) END,mime_type=CASE WHEN $12='' THEN mime_type ELSE $12 END,
+   image_asset_id=CASE WHEN $13::BIGINT>0 THEN $13 WHEN $11::bytea IS NOT NULL THEN NULL ELSE image_asset_id END,
+   video_asset_id=CASE WHEN $14::BIGINT>0 THEN $14 WHEN $15 THEN NULL ELSE video_asset_id END,version=version+1,updated_at=NOW() WHERE id=$1`, id, in.Title, in.Subtitle, in.AltText, in.CTALabel, in.TargetKind, productID, categoryID, in.SortOrder, in.Active, content, mime,
+			in.ImageAsset.ID, in.VideoAsset.ID, in.RemoveVideo || (img != nil && len(img.Video) > 0))
 	}
 	if err != nil {
 		return 0, err

@@ -36,6 +36,14 @@ func ClientNetwork(c *gin.Context) string {
 	return rateLimitClient(c)
 }
 
+// ClientAddress is the exact client IP, only when the edge verified it.
+func ClientAddress(c *gin.Context) string {
+	if address, ok := c.Get(rateLimitClientKey); ok {
+		return address.(string)
+	}
+	return ""
+}
+
 func rateLimitClient(c *gin.Context) string {
 	if address, ok := c.Get(rateLimitClientKey); ok {
 		return "edge:" + rateLimitBucketAddress(address.(string))

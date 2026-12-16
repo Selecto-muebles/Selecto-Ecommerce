@@ -21,6 +21,9 @@ const (
 	LogisticsCutoff = "logistics-cutoff"
 )
 
+// Names lists every job the binary accepts.
+var Names = []string{ExpireOrders, EmailOutbox, LogisticsCutoff, MediaMigrate, MediaPurge, IntegrationsSync}
+
 func Run(ctx context.Context, name string, db *database.DB, cfg *config.Config, logger *slog.Logger) error {
 	switch name {
 	case ExpireOrders:
@@ -35,6 +38,10 @@ func Run(ctx context.Context, name string, db *database.DB, cfg *config.Config, 
 			logger.Info("logistics_cutoff_completed", "batches_created", len(batches))
 		}
 		return err
+	case MediaMigrate, MediaPurge:
+		return runMedia(ctx, name, db, cfg, logger)
+	case IntegrationsSync:
+		return runIntegrations(ctx, db, cfg, logger)
 	default:
 		return configError(name)
 	}

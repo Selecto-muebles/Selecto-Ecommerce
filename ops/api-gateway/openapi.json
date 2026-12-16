@@ -14,6 +14,89 @@
     "protocol": "h2"
   },
   "paths": {
+    "/media/{key}": {
+      "get": {"operationId": "GetMediaKey", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "key", "in": "path", "required": true, "type": "string"}], "produces": ["image/jpeg", "image/png", "image/webp", "video/mp4"]},
+      "options": {"operationId": "CorsMediaKey", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "key", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/integrations/{provider}/callback": {
+      "get": {"operationId": "GetIntegrationsProviderCallback", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "provider", "in": "path", "required": true, "type": "string"}]},
+      "options": {"operationId": "CorsIntegrationsProviderCallback", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "provider", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/admin/media": {
+      "get": {"operationId": "GetAdminMedia", "responses": {"200": {"description": "Respuesta del servicio"}}},
+      "post": {"operationId": "PostAdminMedia", "responses": {"200": {"description": "Respuesta del servicio"}}},
+      "options": {"operationId": "CorsAdminMedia", "responses": {"204": {"description": "Preflight"}}}
+    },
+    "/admin/media/{id}": {
+      "get": {"operationId": "GetAdminMediaId", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]},
+      "patch": {"operationId": "PatchAdminMediaId", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]},
+      "delete": {"operationId": "DeleteAdminMediaId", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]},
+      "options": {"operationId": "CorsAdminMediaId", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/admin/media/{id}/complete": {
+      "post": {"operationId": "PostAdminMediaIdComplete", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]},
+      "options": {"operationId": "CorsAdminMediaIdComplete", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/admin/media/{id}/replace": {
+      "post": {"operationId": "PostAdminMediaIdReplace", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]},
+      "options": {"operationId": "CorsAdminMediaIdReplace", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/admin/integrations": {
+      "get": {"operationId": "GetAdminIntegrations", "responses": {"200": {"description": "Respuesta del servicio"}}},
+      "options": {"operationId": "CorsAdminIntegrations", "responses": {"204": {"description": "Preflight"}}}
+    },
+    "/admin/integrations/{provider}/start": {
+      "post": {"operationId": "PostAdminIntegrationsProviderStart", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "provider", "in": "path", "required": true, "type": "string"}]},
+      "options": {"operationId": "CorsAdminIntegrationsProviderStart", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "provider", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/admin/integrations/{provider}/sync": {
+      "post": {"operationId": "PostAdminIntegrationsProviderSync", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "provider", "in": "path", "required": true, "type": "string"}]},
+      "options": {"operationId": "CorsAdminIntegrationsProviderSync", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "provider", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/admin/integrations/{provider}/disconnect": {
+      "post": {"operationId": "PostAdminIntegrationsProviderDisconnect", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "provider", "in": "path", "required": true, "type": "string"}]},
+      "options": {"operationId": "CorsAdminIntegrationsProviderDisconnect", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "provider", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/admin/reports/channels": {
+      "get": {"operationId": "GetAdminReportsChannels", "responses": {"200": {"description": "Respuesta del servicio"}}},
+      "options": {"operationId": "CorsAdminReportsChannels", "responses": {"204": {"description": "Preflight"}}}
+    },
+    "/admin/reports/marketing": {
+      "get": {"operationId": "GetAdminReportsMarketing", "responses": {"200": {"description": "Respuesta del servicio"}}},
+      "options": {"operationId": "CorsAdminReportsMarketing", "responses": {"204": {"description": "Preflight"}}}
+    },
+    "/admin/mercadolibre/listings": {
+      "get": {"operationId": "GetAdminMercadolibreListings", "responses": {"200": {"description": "Respuesta del servicio"}}},
+      "options": {"operationId": "CorsAdminMercadolibreListings", "responses": {"204": {"description": "Preflight"}}}
+    },
+    "/admin/mercadolibre/listings/{item_id}": {
+      "put": {"operationId": "PutAdminMercadolibreListingsItemId", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "item_id", "in": "path", "required": true, "type": "string"}]},
+      "options": {"operationId": "CorsAdminMercadolibreListingsItemId", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "item_id", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/admin/products/{id}/cost": {
+      "put": {"operationId": "PutAdminProductsIdCost", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]},
+      "options": {"operationId": "CorsAdminProductsIdCost", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/admin/meta/options": {
+      "get": {"operationId": "GetAdminMetaOptions", "responses": {"200": {"description": "Respuesta del servicio"}}},
+      "options": {"operationId": "CorsAdminMetaOptions", "responses": {"204": {"description": "Preflight"}}}
+    },
+    "/admin/meta/settings": {
+      "put": {"operationId": "PutAdminMetaSettings", "responses": {"200": {"description": "Respuesta del servicio"}}},
+      "options": {"operationId": "CorsAdminMetaSettings", "responses": {"204": {"description": "Preflight"}}}
+    },
+    "/admin/meta/campaigns": {
+      "get": {"operationId": "GetAdminMetaCampaigns", "responses": {"200": {"description": "Respuesta del servicio"}}},
+      "options": {"operationId": "CorsAdminMetaCampaigns", "responses": {"204": {"description": "Preflight"}}}
+    },
+    "/admin/meta/campaigns/{id}": {
+      "patch": {"operationId": "PatchAdminMetaCampaignsId", "responses": {"200": {"description": "Respuesta del servicio"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]},
+      "options": {"operationId": "CorsAdminMetaCampaignsId", "responses": {"204": {"description": "Preflight"}}, "parameters": [{"name": "id", "in": "path", "required": true, "type": "string"}]}
+    },
+    "/admin/meta/ads": {
+      "post": {"operationId": "PostAdminMetaAds", "responses": {"200": {"description": "Respuesta del servicio"}}},
+      "options": {"operationId": "CorsAdminMetaAds", "responses": {"204": {"description": "Preflight"}}}
+    },
     "/auth/session/refresh": {
       "post": {"operationId":"RefreshCustomerSession","responses":{"200":{"description":"Nuevo token de acceso y cookie renovada"},"401":{"description":"Sesión ausente o vencida"}}},
       "options": {"operationId":"CorsRefreshCustomerSession","responses":{"204":{"description":"Preflight"}}}

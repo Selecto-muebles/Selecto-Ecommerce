@@ -72,7 +72,7 @@ func prepareRenditions(content []byte, asWebP bool, widths ...int) ([]Rendition,
 	posterTransform.Lock()
 	defer posterTransform.Unlock()
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(content))
-	if err != nil || (format != "jpeg" && format != "png") || cfg.Width < 1 || cfg.Height < 1 || int64(cfg.Width)*int64(cfg.Height) > 16000000 {
+	if err != nil || (format != "jpeg" && format != "png" && format != "webp") || cfg.Width < 1 || cfg.Height < 1 || int64(cfg.Width)*int64(cfg.Height) > 16000000 {
 		return nil, "", ErrInvalid
 	}
 	source, _, err := image.Decode(bytes.NewReader(content))
@@ -117,22 +117,25 @@ func prepareRenditions(content []byte, asWebP bool, widths ...int) ([]Rendition,
 			return Rendition{}, err
 		}
 		result := Rendition{jpg.Bytes(), "image/jpeg"}
-		if format == "png" {
+		opaque, known := dst.(interface{ Opaque() bool })
+		transparent := !known || !opaque.Opaque()
+		if format == "png" || (format == "webp" && transparent) {
 			// Keep alpha for transparent artwork instead of flattening it.
 			pngContent := content
-			if !unchanged {
+			if !unchanged || format == "webp" {
 				var pngData bytes.Buffer
 				if err := png.Encode(&pngData, dst); err != nil {
 					return Rendition{}, err
 				}
 				pngContent = pngData.Bytes()
 			}
-			opaque, known := dst.(interface{ Opaque() bool })
-			if !known || !opaque.Opaque() || len(pngContent) < len(result.Content) {
+			if transparent || len(pngContent) < len(result.Content) {
 				result = Rendition{pngContent, "image/png"}
 			}
 		}
-		if cfg.Width == w && cfg.Height == h && len(content) < len(result.Content) {
+		// A WebP original is only returned as such when WebP was requested:
+		// social previews and mail clients ask for the plain rendition.
+		if format != "webp" && cfg.Width == w && cfg.Height == h && len(content) < len(result.Content) {
 			result = Rendition{content, mime}
 		}
 		return result, nil
